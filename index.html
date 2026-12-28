@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bagel Boys Studio</title>
+<meta name="description" content="Dress the Bagel Boys, recolour their clothes and test their actions frame by frame.">
+<link rel="icon" href="assets/icon.png" type="image/png">
+<link rel="preconnect" href="https://api.fontshare.com"><link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=chillax@400,500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="studio.css">
+<script src="outfits.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<header class="bar">
+  <h1><img src="assets/icon.png" alt="" width="28" height="28"><span><span class="wide-only">Bagel Boys </span>Studio</span></h1>
+  <label class="name"><span class="sr">Look name</span><input id="lookName" maxlength="40" autocomplete="off" spellcheck="false"></label>
+  <div class="do"><button class="btn" id="shuffle">Shuffle</button><button class="btn" id="import">Import GLB</button><button class="btn" id="shot">Save picture</button><button class="btn main" id="save">Save look</button></div>
+  <input type="file" id="file" accept=".glb" hidden>
+</header>
+<main>
+  <section class="panel left" id="outfit" aria-labelledby="h-outfit">
+    <h2 id="h-outfit">Outfit</h2>
+    <div class="scroll"><div class="slot"><h3>Looks</h3><div class="tiles" id="looks"></div></div><div id="slots"></div></div>
+  </section>
+  <section class="mid" aria-label="Stage and timeline">
+    <div class="stage" id="stage">
+      <canvas id="view" aria-label="The character. Drag to turn him, scroll to zoom."></canvas>
+      <p class="wait" id="wait">Loading the Bagel Boys</p>
+      <div class="views seg" role="group" aria-label="Camera"><button data-view="0">Front</button><button data-view="35">Three-quarter</button><button data-view="90">Side</button><button data-view="180">Back</button></div>
+      <div class="backs" role="group" aria-label="Backdrop" id="backs"></div>
+    </div>
+    <div class="time">
+      <div class="play"><button class="btn main" id="play">Pause</button><button class="btn step" id="prev" aria-label="Back one frame">‹</button><button class="btn step" id="nextf" aria-label="Forward one frame">›</button>
+        <p class="now"><strong id="nowName">Idle</strong> <span id="nowFrame"></span></p>
+        <div class="seg" role="group" aria-label="Speed" id="speed"><button data-s=".25">¼×</button><button data-s=".5">½×</button><button data-s="1">1×</button></div>
+        <label class="tog"><input type="checkbox" id="loop" checked><span>Loop</span></label></div>
+      <div class="strip" id="strip"><canvas id="film" aria-hidden="true"></canvas><i id="head"></i><input type="range" id="scrub" min="0" max="1000" step="1" value="0" aria-label="Frame"></div>
+    </div>
+  </section>
+  <section class="panel right" id="moves" aria-labelledby="h-moves">
+    <h2 id="h-moves">Actions</h2>
+    <div class="scroll"><div id="actions"></div><button class="btn wide" id="all">Play all</button><button class="btn wide" id="import2">Import actions</button></div>
+  </section>
+  <div class="tabs seg" role="group" aria-label="Panel"><button data-tab="outfit" class="on" aria-pressed="true">Outfit</button><button data-tab="moves" aria-pressed="false">Actions</button></div>
+</main>
+<dialog id="found" aria-labelledby="h-found"><form method="dialog"><h2 id="h-found"></h2><div id="foundList"></div><p class="note" id="foundNote">These stay until you close the page. To keep them, put the file in the assets folder and add it to outfits.js.</p><div class="do"><button class="btn" value="no">Cancel</button><button class="btn main" value="yes" id="foundAdd">Add to studio</button></div></form></dialog>
+<p id="toast" role="status"></p>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {clone} from 'three/addons/utils/SkeletonUtils.js';
+
+const C = window.STUDIO, FPS = 24, FOV = 13, FADE = .15, STORE = 'bagelboys-looks', LAST = 'bagelboys-last';
+const BACKS = {Gold: '#f7be1f', Red: '#f0392b', Sage: '#d1ddd3', White: '#ffffff', Charcoal: '#3a3532'};
+const SKIN = ['bagel', 'arm', 'leg'], $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
+const nice = s => (s = s.replace(/[_-]+/g, ' ').trim(), s.charAt(0).toUpperCase() + s.slice(1));
+const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+let toastT; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 4200); };
+
+// ---------- what can be worn and played. Each source is one GLB; its bagelboy_ parts become items in slots
+const sources = {}, clips = new Map(), slots = {}; let base;
+for (const [k, s] of Object.entries(C.SLOTS)) slots[k] = {...s, items: new Map()};
+const partOf = m => { for (let o = m; o; o = o.parent) { const x = /^bagelboy_(.+?)(?:_[LR])?(?:_\d+)?$/.exec(o.name); if (x && x[1] !== 'rig') return x[1]; } return null; };
+const slotOf = p => SKIN.includes(p) ? 'skin' : p === 'forehead' ? 'cap' : p;
+function parts(g) { const r = {}; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (!o.isMesh) return; const p = partOf(o); if (p) (r[slotOf(p)] ??= []).push(o); }); return r; }
+function addSource(id, name, g, only) {
+  sources[id] = {id, name, g, parts: parts(g)};
+  for (const k of Object.keys(sources[id].parts)) { if (C.HIDE.includes(k + '/' + id) || only && !only.includes(k)) continue; (slots[k] ??= {label: nice(k), none: true, items: new Map()}).items.set(id, C.ITEMS[k + '/' + id] || name); }
+}
+const addClip = (id, clip, label, group) => clips.set(id, {id, clip, label, group, dur: clip.duration, frames: Math.max(1, Math.round(clip.duration * FPS))});
+
+// ---------- recolouring: only the item's own colour changes, so ink lines, laces and shading stay
+const PAINT = {vivid: [1, .73], gold: [1, .871], grey: [2, .0637], white: [3, .92]};
+function paintable(src) {
+  const m = src.clone(); m.toneMapped = false; m.userData.u = {uMode: {value: 0}, uBase: {value: 1}, uTint: {value: new THREE.Color()}, uMul: {value: new THREE.Color(1, 1, 1)}};
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, m.userData.u);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform int uMode; uniform float uBase; uniform vec3 uTint; uniform vec3 uMul;').replace('#include <map_fragment>', `#include <map_fragment>
+      { vec3 c = diffuseColor.rgb; float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), sat = hi > 0. ? (hi - lo) / hi : 0.;
+        if (uMode == 1) c = mix(c, uTint * hi / uBase, smoothstep(.35, .8, sat));
+        else if (uMode == 2) { vec3 ink = vec3(.0070, .0056, .0048); c = mix(ink + (uTint - ink) * max(hi - .0075, 0.) / (uBase - .0075), c, smoothstep(uBase * 1.5, uBase * 3.5, hi)); }
+        else if (uMode == 3) c = uTint * hi / uBase;
+        diffuseColor.rgb = min(c * uMul, vec3(1.)); }`);
+  };
+  m.customProgramCacheKey = () => 'studio-paint'; return m;
+}
+const ratio = new THREE.Color(160, 116, 47), dark = new THREE.Color(90, 59, 14); const lin = c => new THREE.Color().setRGB(c.r / 255, c.g / 255, c.b / 255, THREE.SRGBColorSpace);
+const DARK_TO_GOLD = (a => (a.r /= lin(dark).r, a.g /= lin(dark).g, a.b /= lin(dark).b, a))(lin(ratio));
+
+// ---------- one dressed character: the first file's skeleton wearing meshes from every file
+class Character {
+  constructor() {
+    this.scene = new THREE.Scene(); this.root = clone(base.scene); this.scene.add(this.root); const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-2, 4, 5); this.scene.add(sun, new THREE.HemisphereLight(0xffffff, 0xb9b0a4, 1.7)); this.bones = {};      // the boys' own shading is painted in; the lights are for new clothes with plain Blender materials
+    const old = [];
+    this.root.traverse(o => { if (o.isBone) this.bones[o.name] = o; if (o.isMesh) old.push(o); }); this.home = old[0].parent;
+    this.main = old.find(o => o.morphTargetInfluences && partOf(o) === 'bagel'); old.forEach(o => { if (o !== this.main) o.removeFromParent(); }); this.main.visible = false; this.main.frustumCulled = false;      // kept hidden: the clips move its hole, the visible bagel copies it
+    this.have = {}; this.mix = new THREE.AnimationMixer(this.root); this.acts = {}; this.cam = new THREE.PerspectiveCamera(FOV, 1, .1, 80);
+  }
+  worn(slot, id) {
+    const key = slot + '/' + id; if (this.have[key]) return this.have[key];
+    const out = []; for (const m of sources[id]?.parts[slot] || []) {
+      const n = m.clone(false); n.name = 'worn_' + m.name; n.frustumCulled = false; n.visible = false; n.material = Array.isArray(m.material) ? m.material.map(paintable) : paintable(m.material);
+      if (m.isSkinnedMesh) { const b = m.skeleton.bones.map(x => this.bones[x.name]); if (b.some(x => !x)) continue; n.bind(new THREE.Skeleton(b, m.skeleton.boneInverses), m.bindMatrix.clone()); this.home.add(n); }
+      else { let p = m.parent; while (p && !this.bones[p.name]) p = p.parent; if (p) { const rel = p.matrixWorld.clone().invert().multiply(m.matrixWorld); rel.decompose(n.position, n.quaternion, n.scale); this.bones[p.name].add(n); } else { m.matrixWorld.decompose(n.position, n.quaternion, n.scale); this.root.add(n); } }
+      n.userData.part = partOf(m); out.push(n);
+    }
+    return this.have[key] = out;
+  }
+  dress(look) {
+    for (const l of Object.values(this.have)) l.forEach(m => { m.visible = false; });
+    for (const [slot, id] of Object.entries(look.set)) if (id) for (const m of this.worn(slot, id)) {
+      m.visible = true; const p = paintOf(slot, id), tint = look.paint[slot];
+      for (const mat of [m.material].flat()) { const u = mat.userData.u; const skin = m.userData.part === 'forehead'; u.uMode.value = tint && p && !skin ? PAINT[p][0] : 0; if (tint && p) { u.uBase.value = PAINT[p][1]; u.uTint.value.set(tint); } u.uMul.value.setRGB(1, 1, 1); if (skin && look.set.skin === 'one') u.uMul.value.copy(DARK_TO_GOLD); }
+    }
+  }
+  act(id) { return this.acts[id] ??= this.mix.clipAction(clips.get(id).clip); }
+  pose(id, t, from, k = 1) {      // show clip `id` at t seconds, optionally still fading from another pose
+    for (const a of Object.values(this.acts)) if (a.isRunning() || a.enabled) { a.setEffectiveWeight(0); }
+    const set = (i, time, w) => { const a = this.act(i); a.enabled = true; a.paused = false; a.play(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.time = Math.min(time, clips.get(i).dur - 1e-5); a.setEffectiveWeight(w); };
+    if (from && k < 1 && from.id !== id) set(from.id, from.t, 1 - k); set(id, t, from && from.id === id ? 1 : k); this.mix.update(0);
+    for (const l of Object.values(this.have)) for (const m of l) if (m.visible && m.userData.part === 'bagel' && m.morphTargetInfluences) for (let i = 0; i < m.morphTargetInfluences.length; i++) m.morphTargetInfluences[i] = this.main.morphTargetInfluences[i] ?? 0;
+  }
+}
+const paintOf = (slot, id) => { const p = slots[slot]?.paint; return p?.[id] || null; };
+const ownOf = (slot, id) => { const o = slots[slot].own; return typeof o === 'string' ? o : o?.[id]; };
+
+// ---------- drawing: one hidden renderer, copied to whichever 2D canvas needs it
+const R = new THREE.WebGLRenderer({antialias: true, alpha: true}); R.setPixelRatio(1); R.setSize(16, 16, false); R.setScissorTest(true); R.setClearColor(0, 0); R.autoClear = false;
+function paint(scene, cam, ctx, x, y, w, h) {
+  const s = R.domElement; if (s.width < w || s.height < h) R.setSize(Math.max(s.width, w), Math.max(s.height, h), false);
+  R.setViewport(0, 0, w, h); R.setScissor(0, 0, w, h); R.clear(); R.render(scene, cam); ctx.drawImage(s, 0, s.height - h, w, h, x, y, w, h);
+}
+function frame(cam, asp, mid, tall, deg = 0, wide = 0) { cam.aspect = asp; const t = Math.max(tall, wide / asp), d = t / 2 / Math.tan(FOV * Math.PI / 360), a = -deg * Math.PI / 180; cam.position.set(mid.x + Math.sin(a) * d * -1, mid.y + d * .06, mid.z + Math.cos(a) * d); cam.lookAt(mid); cam.updateProjectionMatrix(); }
+const fit = (c, d = Math.min(devicePixelRatio || 1, 2)) => { const w = Math.round(c.clientWidth * d), h = Math.round(c.clientHeight * d); if (w && h && (c.width !== w || c.height !== h)) { c.width = w; c.height = h; } return [c.width, c.height]; };
+
+// ---------- state
+let look, hero, ghost, cur = 'idle', t = 0, playing = true, speed = 1, queue = null, fadeFrom = null, fade = 1, user = false, stripJob = null, booted = false;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; if (calm) playing = false;
+const copy = l => ({name: l.name, set: {...l.set}, paint: {...l.paint}, back: l.back}), saved = () => read(STORE, []);
+const clean = l => { const d = C.LOOKS[0], r = copy({...d, ...l, set: {...l.set}, paint: {...l.paint}}); for (const k of Object.keys(slots)) if (!(k in r.set) || r.set[k] && !slots[k].items.has(r.set[k])) r.set[k] = slots[k].none ? null : slots[k].items.has(d.set[k]) ? d.set[k] : [...slots[k].items.keys()][0]; for (const k of Object.keys(r.set)) if (!slots[k]) delete r.set[k]; return r; };
+
+function apply(all = true) { hero.dress(look); $('stage').style.backgroundColor = look.back; document.querySelectorAll('#backs button').forEach(b => mark(b, b.dataset.c === look.back)); write(LAST, look); if (all) { drawSlots(); markLooks(); film(); } }
+const mark = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); };
+function wear(l) { look = clean(l); $('lookName').value = look.name; apply(); }
+
+// ---------- thumbnails
+function thumb(c, l, only) {      // `only` = show just that slot's item, close up
+  const ctx = c.getContext('2d'); [c.width, c.height] = only ? [168, 116] : [168, 156]; ghost.dress(l); ghost.pose('idle', 0);
+  if (!only) { frame(ghost.cam, c.width / c.height, new THREE.Vector3(0, .77, 0), 1.66, 28); paint(ghost.scene, ghost.cam, ctx, 0, 0, c.width, c.height); return; }
+  const show = new Set(ghost.worn(only, l.set[only]).filter(m => only !== 'shoe' && only !== 'sock' || !/_R(_|$)/.test(m.name))), box = new THREE.Box3(), v = new THREE.Vector3();
+  for (const s of Object.values(ghost.have)) s.forEach(m => { m.visible = m.visible && show.has(m); }); ghost.scene.updateMatrixWorld(true);
+  for (const m of show) { const n = m.geometry.attributes.position.count, st = Math.max(1, n >> 9); for (let i = 0; i < n; i += st) { m.getVertexPosition(i, v); box.expandByPoint(v.applyMatrix4(m.matrixWorld)); } }
+  const mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()); frame(ghost.cam, c.width / c.height, mid, size.y * 1.12, only === 'cap' ? 55 : 35, Math.hypot(size.x, size.z) * .98); paint(ghost.scene, ghost.cam, ctx, 0, 0, c.width, c.height);
+}
+
+// ---------- outfit panel
+function drawSlots() {
+  const box = $('slots'), focus = document.activeElement?.dataset?.k; box.replaceChildren();
+  for (const [k, s] of Object.entries(slots)) {
+    if (!s.items.size) continue; const row = el('div', {className: 'slot'}), tiles = el('div', {className: 'tiles'}), id = look.set[k], p = id && paintOf(k, id);
+    const h = el('h3', {}, s.label); if (k !== 'skin') { const a = el('button', {className: 'txt', textContent: 'Import'}); a.dataset.k = k + '/+'; a.setAttribute('aria-label', `Import a new item for ${s.label}`); a.onclick = () => $('file').click(); h.append(a); } row.append(h);
+    const put = (i, label, body) => { const b = el('button', {className: 'tile' + (i ? '' : ' none')}, ...body, el('span', {textContent: label})); b.dataset.k = k + '/' + i; b.setAttribute('aria-label', `${s.label}: ${label}`); mark(b, id === i); b.onclick = () => { look.set[k] = i; if (look.paint[k] && !(i && paintOf(k, i))) delete look.paint[k]; apply(); }; tiles.append(b); };
+    if (!s.single || s.items.size > 1) { if (s.none) put(null, 'None', []); for (const [i, label] of s.items) { const c = el('canvas'); put(i, label, [c]); const l = copy(look); l.set[k] = i; if (!paintOf(k, i)) delete l.paint[k]; try { thumb(c, l, k); } catch (e) { console.warn(e); } }
+      row.append(tiles); }
+    if (p) {
+      const sw = el('div', {className: 'sw', role: 'group'}); sw.setAttribute('aria-label', s.label + ' colour'); const own = ownOf(k, id), now = look.paint[k], list = [['Original', own, null], ...Object.entries(C.COLOURS).filter(([, c]) => c !== own && !(k === 'sock' && c === '#f2f0ea') && !(k === 'cap' && c === '#444445')).slice(0, 5).map(([n, c]) => [n, c, c])];
+      for (const [n, c, v] of list) { const b = el('button', {title: n}); b.style.background = c; b.dataset.k = k + '/c' + n; b.setAttribute('aria-label', `${s.label} colour: ${n}`); mark(b, (now ?? null) === v); b.onclick = () => { if (v) look.paint[k] = v; else delete look.paint[k]; apply(); }; sw.append(b); }
+      const custom = now && !list.some(x => x[2] === now), inp = el('input', {type: 'color', value: now || own}); inp.setAttribute('aria-label', s.label + ' colour: choose your own'); inp.oninput = () => { look.paint[k] = inp.value; hero.dress(look); }; inp.onchange = () => { look.paint[k] = inp.value; apply(); };
+      const lab = el('label', {title: 'Choose your own', className: custom ? 'on' : ''}, custom ? '' : '+', inp); if (custom) lab.style.background = now; sw.append(lab); row.append(sw);
+    }
+    box.append(row);
+  }
+  if (focus) box.querySelector(`[data-k="${CSS.escape(focus)}"]`)?.focus({preventScroll: true});
+}
+const same = (a, b) => { const f = l => JSON.stringify([Object.keys(slots).map(k => l.set[k] ?? null), Object.keys(slots).map(k => l.paint[k] ?? null)]); return f(a) === f(b); };
+function drawLooks() {
+  const box = $('looks'); box.replaceChildren(); const add = (l, i) => { const full = clean(l), c = el('canvas'), b = el('button', {className: 'tile'}, c, el('span', {textContent: l.name})); b.style.background = ''; b._look = full; b.setAttribute('aria-label', 'Look: ' + l.name); b.onclick = () => wear(l); const w = el('div', {className: 'lk'}, b); if (i !== undefined) { const d = el('button', {className: 'del', textContent: '×'}); d.setAttribute('aria-label', 'Delete look ' + l.name); d.onclick = () => { const s = saved(), [gone] = s.splice(i, 1); write(STORE, s); drawLooks(); toast(`Deleted “${gone.name}”.`); }; w.append(d); } box.append(w); thumb(c, full); };
+  C.LOOKS.forEach(l => add(l)); saved().forEach(add); markLooks();
+}
+function markLooks() { document.querySelectorAll('#looks .tile').forEach(b => mark(b, same(b._look, look))); }
+
+// ---------- actions and timeline
+function drawActions() {
+  const box = $('actions'); box.replaceChildren(); const g = {}; for (const c of clips.values()) (g[c.group] ??= []).push(c);
+  for (const [name, list] of Object.entries(g)) { box.append(el('h3', {textContent: name})); for (const c of list) { const b = el('button', {className: 'act'}, el('span', {textContent: c.label, title: c.label}), el('span', {textContent: c.dur.toFixed(1) + ' s'})); b.dataset.id = c.id; b.onclick = () => { queue = null; run(c.id); }; box.append(b); } }
+  markActions();
+}
+function markActions() { document.querySelectorAll('.act').forEach(b => mark(b, b.dataset.id === cur)); $('nowName').textContent = clips.get(cur).label; $('all').textContent = queue ? 'Stop' : 'Play all'; }
+function run(id, go = true) { fadeFrom = {id: cur, t}; fade = go && !calm ? 0 : 1; cur = id; t = 0; playing = go; markActions(); film(); ui(); }
+function ui() { $('play').textContent = playing ? 'Pause' : 'Play'; }
+function film() { const c = $('film'); const [w, h] = fit(c); if (!w) return; const n = Math.max(4, Math.min(16, Math.round(w / h / .82))); c.getContext('2d').clearRect(0, 0, w, h); stripJob = {i: 0, n, w, h, id: cur}; }
+function filmStep() {      // two poses per frame, so changing clothes never stutters
+  const j = stripJob; if (!j || j.id !== cur) { stripJob = null; return; } const ctx = $('film').getContext('2d'); if (!j.i || true) ghost.dress(look);
+  for (let q = 0; q < 2 && j.i < j.n; q++, j.i++) { const x0 = Math.round(j.i * j.w / j.n), cw = Math.round((j.i + 1) * j.w / j.n) - x0; ghost.pose(cur, (j.i + .5) / j.n * clips.get(cur).dur); frame(ghost.cam, cw / j.h, new THREE.Vector3(0, .80, 0), 1.72, view.deg, 1.15); paint(ghost.scene, ghost.cam, ctx, x0, 0, cw, j.h); }
+  if (j.i >= j.n) stripJob = null;
+}
+const dur = () => clips.get(cur).dur, step = d => { playing = false; queue = null; const f = clips.get(cur).frames; t = ((Math.round(t * FPS) + d + f + 1) % (f + 1)) / FPS; fade = 1; ui(); };
+
+// ---------- camera
+const view = {deg: 35}, canvas = $('view'), vctx = canvas.getContext('2d'), eye = new THREE.PerspectiveCamera(FOV, 1, .1, 80), orbit = new OrbitControls(eye, canvas); orbit.enablePan = false; orbit.minPolarAngle = .5; orbit.maxPolarAngle = 1.75; orbit.enableDamping = !calm;
+const TALL = 1.95; function look0(deg) { const a = (canvas.clientWidth || 1) / (canvas.clientHeight || 1); orbit.target.set(0, .80, 0); frame(eye, a, orbit.target, TALL, deg, 1.45); orbit.minDistance = eye.position.distanceTo(orbit.target) * .35; orbit.maxDistance = orbit.minDistance * 5; orbit.update(); view.deg = deg; markView(deg); }
+function markView(deg) { document.querySelectorAll('[data-view]').forEach(b => mark(b, +b.dataset.view === deg)); }
+orbit.addEventListener('start', () => { user = true; }); let turned; orbit.addEventListener('end', () => { const p = eye.position.clone().sub(orbit.target); view.deg = Math.atan2(p.x, p.z) * 180 / Math.PI; markView(null); clearTimeout(turned); turned = setTimeout(film, 150); });
+document.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => { user = false; look0(+b.dataset.view); film(); }; });
+
+// ---------- importing
+let pending; const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+async function bring(file) {
+  if (!booted) return; if (!file || !/\.glb$/i.test(file.name)) { toast('Choose a .glb file exported from Blender.'); return; }
+  let g; try { g = await loader.parseAsync(await file.arrayBuffer(), ''); } catch (e) { console.warn(e); toast(`${file.name} couldn’t be read. Export it from Blender as a GLB and try again.`); return; }
+  const name = nice(file.name.replace(/\.glb$/i, '')), id = 'in' + Date.now(), found = parts(g), have = new Set(Object.keys(hero.bones)); const fits = k => found[k].every(m => !m.isSkinnedMesh || m.skeleton.bones.every(b => have.has(b.name)));
+  const wearable = Object.keys(found).filter(fits), misfit = Object.keys(found).length - wearable.length, moves = g.animations.filter(a => a.tracks.some(tr => have.has(tr.name.split('.')[0])));
+  if (!wearable.length && !moves.length) { toast(`Nothing in ${file.name} fits. Parts need a bagelboy_ name and the Bagel Boy skeleton.`); return; }
+  pending = {id, name, g, moves}; $('h-found').textContent = `Found in ${file.name}`; const L = $('foundList'); L.replaceChildren(); const whole = !!found.skin;
+  const box = (kind, v, label, on) => { const c = el('input', {type: 'checkbox', checked: on, value: v}); c.dataset.kind = kind; return el('label', {}, c, label); };
+  if (wearable.length) { L.append(el('h3', {textContent: 'Outfits'})); wearable.forEach(k => L.append(box('part', k, slots[k]?.label || nice(k) + ' (new slot)', !whole || !C.SLOTS[k]))); }
+  if (moves.length) { L.append(el('h3', {textContent: 'Actions'})); moves.forEach((a, i) => { const dup = clips.has(a.name); L.append(box('clip', i, `${C.ACTIONS[a.name] || nice(a.name)}, ${a.duration.toFixed(1)} s${dup ? ' (another version)' : ''}`, wearable.length === 0 || !dup || whole)); }); }
+  if (misfit) L.append(el('p', {className: 'note', textContent: `${misfit} part${misfit > 1 ? 's use' : ' uses'} a different skeleton and can’t be worn.`})); $('found').returnValue = ''; $('found').showModal();
+}
+$('found').addEventListener('close', () => {
+  if ($('found').returnValue !== 'yes' || !pending) { pending = null; return; } const p = pending; pending = null; const on = k => [...document.querySelectorAll(`#foundList input[data-kind=${k}]:checked`)].map(x => x.value), ps = on('part'), cs = on('clip');
+  if (!ps.length && !cs.length) { toast('Nothing was ticked, so nothing was added.'); return; }
+  if (ps.length) { addSource(p.id, p.name, p.g, ps); ps.forEach(k => { look.set[k] = p.id; delete look.paint[k]; }); }
+  cs.forEach(i => { const a = p.moves[i]; addClip(p.id + ':' + a.name, a, C.ACTIONS[a.name] || nice(a.name), p.name); }); drawActions(); drawLooks(); if (cs.length) run(p.id + ':' + p.moves[cs[0]].name); apply();
+  toast(`Added ${[ps.length && `${ps.length} outfit item${ps.length > 1 ? 's' : ''}`, cs.length && `${cs.length} action${cs.length > 1 ? 's' : ''}`].filter(Boolean).join(' and ')}.`);
+});
+$('import').onclick = $('import2').onclick = () => $('file').click(); $('file').onchange = e => { bring(e.target.files[0]); e.target.value = ''; };
+let drag = 0; addEventListener('dragenter', e => { e.preventDefault(); drag++; document.body.classList.add('drop'); }); addEventListener('dragleave', () => { if (--drag <= 0) { drag = 0; document.body.classList.remove('drop'); } }); addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); drag = 0; document.body.classList.remove('drop'); bring(e.dataTransfer.files[0]); });
+
+// ---------- buttons
+$('play').onclick = () => { playing = !playing; if (playing && t >= dur() - 1e-3) t = 0; ui(); }; $('prev').onclick = () => step(-1); $('nextf').onclick = () => step(1);
+$('scrub').oninput = e => { playing = false; queue = null; fade = 1; t = Math.round(e.target.value / 1000 * clips.get(cur).frames) / FPS; ui(); markActions(); };
+$('scrub').onkeydown = e => { const d = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1}[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); step(d); } };
+document.querySelectorAll('[data-s]').forEach(b => { mark(b, b.dataset.s === '1'); b.onclick = () => { speed = +b.dataset.s; document.querySelectorAll('[data-s]').forEach(x => mark(x, x === b)); }; });
+$('all').onclick = () => { if (queue) { queue = null; markActions(); return; } queue = [...clips.keys()].filter(k => k !== 'idle'); const n = queue.shift(); run(n); };
+$('lookName').oninput = e => { look.name = e.target.value; write(LAST, look); }; $('lookName').onkeydown = e => { if (e.key === 'Enter') { e.target.blur(); $('save').click(); } };
+$('save').onclick = () => {
+  const s = saved(), l = copy(look); l.name = l.name.trim() || 'Untitled look'; if (C.LOOKS.some(x => x.name === l.name)) { if (same(clean(C.LOOKS.find(x => x.name === l.name)), look)) { toast(`“${l.name}” is already here. Change something first, then save.`); return; } let n = 2; while (s.some(x => x.name === `${l.name} look ${n}`)) n++; l.name = `${l.name} look ${n}`; }
+  const at = s.findIndex(x => x.name === l.name); if (at < 0) s.push(l); else s[at] = l; if (!write(STORE, s)) { toast('This browser won’t let the studio save looks.'); return; } look.name = l.name; $('lookName').value = l.name; write(LAST, look); drawLooks();
+  const temp = Object.values(l.set).some(x => x && x.startsWith('in')); toast(temp ? `Saved “${l.name}”. Its imported items only last until you close the page.` : at < 0 ? `Saved “${l.name}”.` : `Updated “${l.name}”.`);
+};
+const any = a => a[Math.floor(Math.random() * a.length)];
+$('shuffle').onclick = () => { const l = copy(look); for (const [k, s] of Object.entries(slots)) { const o = [...s.items.keys()]; if (s.none && k !== 'cigarette') o.push(null); l.set[k] = any(o); delete l.paint[k]; if (l.set[k] && paintOf(k, l.set[k]) && Math.random() < .65) l.paint[k] = any(Object.values(C.COLOURS)); } l.back = any(Object.values(BACKS).slice(0, 4)); l.name = 'New look'; wear(l); };
+$('shot').onclick = () => { const w = 2000, asp = canvas.width / canvas.height, W = asp > 1 ? w : Math.round(w * asp), H = asp > 1 ? Math.round(w / asp) : w, c = el('canvas', {width: W, height: H}); paint(hero.scene, eye, c.getContext('2d'), 0, 0, W, H); c.toBlob(b => { const a = el('a', {href: URL.createObjectURL(b), download: `${(look.name || 'bagel boy').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${cur.replace(/^in\d+:/, '')}-${Math.round(t * FPS)}.png`}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9e3); toast('Saved a picture with a transparent background.'); }); };
+for (const [n, c] of Object.entries(BACKS)) { const b = el('button', {title: n}); b.style.background = c; b.dataset.c = c; b.setAttribute('aria-label', 'Backdrop: ' + n); b.onclick = () => { look.back = c; apply(false); }; $('backs').append(b); }
+document.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => { document.querySelectorAll('[data-tab]').forEach(x => mark(x, x === b)); document.querySelectorAll('.panel').forEach(p => p.classList.toggle('show', p.id === b.dataset.tab)); }; }); $('outfit').classList.add('show');
+addEventListener('keydown', e => { if (!booted || $('found').open || /^(INPUT|BUTTON|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox') return; if (e.key === ' ') { e.preventDefault(); $('play').click(); } if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); });
+
+// ---------- go
+async function start() {
+  if (location.protocol === 'file:') await new Promise((ok, no) => { const s = el('script', {src: 'assets/models-inline.js', onload: ok, onerror: no}); document.head.append(s); });      // opened by double click: browsers block fetch, so the two boys come from a script
+  const inline = window.BOYS ? {one: window.BOYS[1], two: window.BOYS[2]} : {}, got = await Promise.allSettled(C.FILES.map(f => loader.loadAsync(inline[f.id] || f.file)));
+  if (got[0].status !== 'fulfilled') throw got[0].reason; const lost = []; base = got[0].value;
+  got.forEach((r, i) => { const f = C.FILES[i]; if (r.status !== 'fulfilled') { lost.push(f.file); return; } r.value.scene.traverse(o => { if (o.isMesh) for (const m of [o.material].flat()) if (m.map) m.map.anisotropy = 8; }); addSource(f.id, f.name, r.value); for (const a of r.value.animations) if (!clips.has(a.name)) addClip(a.name, a, C.ACTIONS[a.name] || nice(a.name), C.LOOPS.includes(a.name) ? 'Loops' : 'One-offs'); });
+  const order = Object.keys(C.ACTIONS), l = [...clips.values()].sort((a, b) => (a.group > b.group) - (a.group < b.group) || (order.indexOf(a.id) + 99) % 99 - (order.indexOf(b.id) + 99) % 99); clips.clear(); l.forEach(c => clips.set(c.id, c));
+  hero = new Character(); ghost = new Character(); look = clean(read(LAST, null) || C.LOOKS[0]); $('lookName').value = look.name; booted = true; look0(35); drawLooks(); drawActions(); apply(); ui(); $('wait').hidden = true; if (lost.length) toast(`Couldn’t load ${lost.join(', ')}. ${location.protocol === 'file:' ? 'Extra files need the page to be on a web server.' : 'Check the name in outfits.js.'}`);
+  new ResizeObserver(() => { fit(canvas); if (!user) look0(view.deg); else { eye.aspect = canvas.clientWidth / canvas.clientHeight; eye.updateProjectionMatrix(); } film(); }).observe($('stage'));
+  const clock = new THREE.Clock();
+  (function tick() {
+    requestAnimationFrame(tick); const dt = Math.min(clock.getDelta(), .1);
+    if (playing) { t += dt * speed; if (t >= dur()) { if (queue) { if (queue.length) run(queue.shift()); else { queue = null; run('idle'); } } else if ($('loop').checked) t %= dur(); else { t = dur(); playing = false; ui(); } } }
+    fade = Math.min(1, fade + dt / FADE); hero.pose(cur, t, fade < 1 ? fadeFrom : null, fade); orbit.update();
+    const [w, h] = fit(canvas); vctx.clearRect(0, 0, w, h); paint(hero.scene, eye, vctx, 0, 0, w, h); if (stripJob) filmStep();
+    const n = clips.get(cur).frames, f = Math.min(n, Math.round(t * FPS)); $('nowFrame').textContent = innerWidth > 860 ? `frame ${f} of ${n}` : `${f}/${n}`; $('head').style.left = t / dur() * 100 + '%'; if (document.activeElement !== $('scrub') || playing) $('scrub').value = t / dur() * 1000; $('scrub').setAttribute('aria-valuetext', `Frame ${f} of ${n}`);
+  })();
+  window.SB = {hero, ghost, clips, slots, sources, wear, run, bring, get look() { return look; }, get cur() { return cur; }, get t() { return t; }, get busy() { return !!stripJob; }};
+}
+$('stage').classList.add('empty'); start().then(() => $('stage').classList.remove('empty')).catch(e => { console.error(e); $('wait').textContent = 'The Bagel Boys couldn’t load. Check your internet connection, then reload the page.'; });
+</script>
+</body>
+</html>
