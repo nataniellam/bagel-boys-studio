@@ -8,23 +8,23 @@
 <link rel="icon" href="assets/icon.png" type="image/png">
 <link rel="preconnect" href="https://api.fontshare.com"><link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
 <link href="https://api.fontshare.com/v2/css?f[]=chillax@400,500,600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="studio.css?v=04ddb341">
+<link rel="stylesheet" href="studio.css?v=fed0f9b2">
 <script src="outfits.js?v=82428901"></script>
 <script src="lines.js?v=531cddce"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
 <body class="nobody">
 <header class="bar">
-  <h1><img src="assets/icon.png" alt="" width="28" height="28"><span><span class="wide-only">Bagel Boys </span>Studio</span></h1>
-  <label class="name"><span class="sr">Look name</span><input id="lookName" maxlength="40" autocomplete="off" spellcheck="false"></label>
-  <div class="do"><button class="btn" id="shuffle">Shuffle</button><button class="btn" id="import">Import GLB</button><button class="btn" id="shot" aria-label="Save picture"><span class="long">Save picture</span><span class="short">Picture</span></button><button class="btn" id="film" aria-label="Save video"><span class="long">Save video</span><span class="short">Video</span></button><button class="btn main" id="save">Save look</button></div>
+  <div class="lead"><h1><img src="assets/icon.png" alt="" width="28" height="28"><span><span class="wide-only">Bagel Boys </span>Studio</span></h1><button class="btn" id="projBtn">Projects</button></div>
+  <label class="name"><span class="sr">Project name</span><input id="projName" maxlength="40" placeholder="Untitled project" autocomplete="off" spellcheck="false"></label>
+  <div class="do"><button class="btn" id="import">Import GLB</button><button class="btn" id="shot" aria-label="Save picture"><span class="long">Save picture</span><span class="short">Picture</span></button><button class="btn" id="film" aria-label="Save video"><span class="long">Save video</span><span class="short">Video</span></button><button class="btn main" id="keepProj"><span class="long">Save project</span><span class="short">Save</span></button></div>
   <input type="file" id="file" accept=".glb" hidden>
 </header>
 <main>
   <section class="panel left" id="outfit" aria-labelledby="h-outfit">
     <h2 id="h-outfit">Outfit</h2>
     <div class="who"><p>Who do you want to dress?</p><div role="group" aria-label="Bagel Boy"></div></div>
-    <div class="scroll"><div class="slot"><h3>Looks</h3><div class="tiles" id="looks"></div></div><div id="slots"></div></div>
+    <div class="scroll"><div class="slot"><h3>Looks</h3><div class="tiles" id="looks"></div><div class="keep"><label><span class="sr">Look name</span><input id="lookName" maxlength="40" autocomplete="off" spellcheck="false"></label><button class="btn" id="save">Save look</button></div></div><div id="slots"></div></div>
   </section>
   <section class="mid" aria-label="Stage and timeline">
     <div class="stage" id="stage">
@@ -59,6 +59,9 @@
 <div id="reelSet"><fieldset class="shapes"><legend class="sr">Shape</legend><label><input type="radio" name="shape" value="wide" checked><i style="width:44px;height:25px"></i>Landscape</label><label><input type="radio" name="shape" value="tall"><i style="width:25px;height:44px"></i>Vertical</label><label><input type="radio" name="shape" value="square"><i style="width:34px;height:34px"></i>Square</label></fieldset><fieldset class="quality"><legend>Quality</legend><div class="seg"><label><input type="radio" name="quality" value="1080"><span>1080p</span></label><label><input type="radio" name="quality" value="1440" checked><span>1440p</span></label><label><input type="radio" name="quality" value="2160"><span>2160p</span></label></div></fieldset><label class="tick"><input type="checkbox" id="filmWords" checked>Show speech bubbles</label></div>
 <div id="reelRun" hidden><progress id="reelBar" aria-label="Making the video"></progress><p id="reelSay"></p></div>
 <div class="do"><button type="button" class="btn" id="reelNo">Cancel</button><button class="btn main" id="reelGo">Save video</button></div></form></dialog>
+<dialog id="projects" aria-labelledby="h-projects"><div class="ph"><h2 id="h-projects">Projects</h2><button class="btn" id="openProj">Open file</button><button class="btn main" id="newProj">New project</button></div><p class="note" id="noProj">No saved projects yet. Set up the Bagel Boys, then choose Save project.</p><ul id="projList"></ul><p class="note">Projects stay in this browser. Export one to back it up or open it on another computer.</p><div class="do"><button class="btn" id="projClose">Close</button></div><input type="file" id="projFile" accept=".json,application/json" hidden></dialog>
+<dialog id="naming" aria-labelledby="h-naming"><form method="dialog"><h2 id="h-naming"></h2><input id="namingIn" maxlength="40" placeholder="Untitled project" autocomplete="off" aria-labelledby="h-naming"><div class="do"><button type="button" class="btn" onclick="this.closest('dialog').close('')">Cancel</button><button class="btn main" value="yes" id="namingYes"></button></div></form></dialog>
+<dialog id="sure" aria-labelledby="h-sure"><form method="dialog"><h2 id="h-sure"></h2><p class="note" id="sureNote"></p><div class="do"><button type="button" class="btn" onclick="this.closest('dialog').close('')">Cancel</button><button class="btn" value="no" id="sureNo"></button><button class="btn main" value="yes" id="sureYes" autofocus></button></div></form></dialog>
 <p id="toast" role="status"></p>
 <script type="module">
 import * as THREE from 'three';
@@ -67,11 +70,12 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 
-const C = window.STUDIO, FPS = 24, FOV = 13, FADE = .15, STORE = 'bagelboys-looks', LAST = 'bagelboys-last';
+const C = window.STUDIO, FPS = 24, FOV = 13, FADE = .15, STORE = 'bagelboys-looks', LAST = 'bagelboys-last', PROJ = 'bagelboys-project'; let stir = () => {};      // stir = something changed, see whether the project still matches
+
 const BACKS = {Gold: '#f7be1f', Red: '#f0392b', Sage: '#d1ddd3', White: '#ffffff', Charcoal: '#3a3532'};
 const HOLD = {arm: /^DEF-(shoulder|upperarm|forearm|hand|socket_hand|thumb\d|index\d|middle\d|pinky\d)(_skin\d?)?_L$/}, SKIN = ['bagel', 'arm', 'leg'], $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
 const nice = s => (s = s.replace(/[_-]+/g, ' ').trim(), s.charAt(0).toUpperCase() + s.slice(1));
-const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, write = (k, v) => { if (k !== PROJ) stir(); try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 let toastT; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 4200); };
 
 // ---------- what can be worn and played. Each source is one GLB; its bagelboy_ parts become items in slots
@@ -522,7 +526,7 @@ for (const [i, b] of BOYS.entries()) {
 function drawWho(i) { if (sel < 0) as(i, () => BOYS[i].asks.forEach(c => thumb(c, look))); }      // his picture on the two buttons that ask who to dress
 function select(i) {
   if (!booted || i === sel) return; use(Math.max(0, i)); sel = i; const none = i < 0; document.body.classList.toggle('nobody', none); BOYS.forEach((b, j) => { b.tag.classList.toggle('on', j === i); [b.btn, ...b.who].forEach(k => mark(k, j === i)); });
-  for (const k of ['save', 'shuffle', 'lookName']) $(k).disabled = none; $('lookName').value = none ? '' : look.name; if (none) { BOYS.forEach((b, j) => drawWho(j)); return; }
+  for (const k of ['save', 'lookName']) $(k).disabled = none; $('lookName').value = none ? '' : look.name; if (none) { BOYS.forEach((b, j) => drawWho(j)); return; }
   if (!duo) { hush(); if (!user) look0(view.deg); } if (picked && find(picked).i !== i) pick(null); drawLooks(); drawSlots(); lit = ''; markActions();
 }
 function show(both) { duo = both; if (!both && sel < 0) select(0); hush(); document.querySelectorAll('[data-show]').forEach(b => mark(b, (b.dataset.show === 'both') === both)); document.body.classList.toggle('solo', !both); user = false; look0(view.deg); }
@@ -537,11 +541,11 @@ function setBack(c = {}) {
   document.querySelectorAll('#backs button').forEach(b => mark(b, !back.set && !back.pic && b.dataset.c === back.color)); lab.classList.toggle('on', own && !back.pic); lab.style.background = own ? back.color : ''; lab.firstChild.textContent = own ? '' : '+'; $('anyBack').value = back.color;
   $('dot').style.background = back.pic ? `center/cover url("${pic.url}")` : back.color; $('usePic').hidden = $('noPic').hidden = !pic.img; $('usePic').style.backgroundImage = pic.img ? `url("${pic.url}")` : ''; mark($('usePic'), back.pic); $('addPic').textContent = pic.img ? 'Change' : 'Upload picture'; enter();
 }
-async function hang(blob) { const url = URL.createObjectURL(blob), img = new Image(); img.src = url; try { await img.decode(); } catch (e) { URL.revokeObjectURL(url); throw e; } if (pic.url) URL.revokeObjectURL(pic.url); pic.img = img; pic.url = url; }
+async function hang(blob) { const url = URL.createObjectURL(blob), img = new Image(); img.src = url; try { await img.decode(); } catch (e) { URL.revokeObjectURL(url); throw e; } if (pic.url) URL.revokeObjectURL(pic.url); pic.img = img; pic.url = url; pic.blob = blob; }
 async function setPicture(file) {
   if (!file) return; try {
     const url = URL.createObjectURL(file), img = new Image(); img.src = url; await img.decode(); const w = img.naturalWidth || 1600, h = img.naturalHeight || 1200, k = Math.min(1, 2560 / Math.max(w, h)), c = el('canvas', {width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k))}); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-    const small = await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('empty')), 'image/webp', .9)); await hang(small); setBack({pic: true}); await shelf(s => s.put(small, 'back')).catch(() => toast('Picture added. This browser won’t keep it after you close the page.'));
+    const small = await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('empty')), 'image/webp', .9)); await hang(small); setBack({pic: true, pid: Date.now()}); await shelf(s => s.put(small, 'back')).catch(() => toast('Picture added. This browser won’t keep it after you close the page.'));
   } catch (e) { console.warn(e); toast(`${file.name} couldn’t be opened. Try a JPG, PNG or WebP picture.`); }
 }
 for (const [n, c] of Object.entries(BACKS)) { const b = el('button', {title: n}); b.style.background = c; b.dataset.c = c; b.setAttribute('aria-label', 'Background colour: ' + n); b.onclick = () => setBack({color: c, pic: false}); $('backs').insertBefore(b, $('anyBack').parentNode); }
@@ -552,7 +556,7 @@ const openBack = on => { $('back').hidden = !on; $('backBtn').setAttribute('aria
 // ---------- importing
 let pending; const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 async function bring(file) {
-  if (!booted) return; if (/^image\//.test(file?.type)) return setPicture(file); if (sel < 0) { toast('Select a Bagel Boy first, then import.'); return; } if (!file || !/\.glb$/i.test(file.name)) { toast('Choose a .glb file exported from Blender.'); return; }
+  if (!booted) return; if (/^image\//.test(file?.type)) return setPicture(file); if (/\.json$/i.test(file?.name)) return openFile(file); if (sel < 0) { toast('Select a Bagel Boy first, then import.'); return; } if (!file || !/\.glb$/i.test(file.name)) { toast('Choose a .glb file exported from Blender.'); return; }
   let g; try { g = await loader.parseAsync(await file.arrayBuffer(), ''); } catch (e) { console.warn(e); toast(`${file.name} couldn’t be read. Export it from Blender as a GLB and try again.`); return; }
   const name = nice(file.name.replace(/\.glb$/i, '')), id = 'in' + Date.now(), found = parts(g), have = new Set(Object.keys(hero.bones)); const fits = k => found[k].every(m => !m.isSkinnedMesh || m.skeleton.bones.every(b => have.has(b.name)));
   const wearable = Object.keys(found).filter(fits), misfit = Object.keys(found).length - wearable.length, moves = g.animations.filter(a => a.tracks.some(tr => have.has(tr.name.split('.')[0])));
@@ -582,8 +586,6 @@ $('save').onclick = () => {
   const at = s.findIndex(x => x.name === l.name); if (at < 0) s.push(l); else s[at] = l; if (!write(STORE, s)) { toast('This browser won’t let the studio save looks.'); return; } look.name = l.name; $('lookName').value = l.name; write(LAST + '-' + BOYS[me].id, look); drawLooks();
   const temp = Object.values(l.set).some(x => x && x.startsWith('in')); toast(temp ? `Saved “${l.name}”. Its imported items only last until you close the page.` : at < 0 ? `Saved “${l.name}”.` : `Updated “${l.name}”.`);
 };
-const any = a => a[Math.floor(Math.random() * a.length)];
-$('shuffle').onclick = () => { const l = copy(look); for (const [k, s] of Object.entries(slots)) { if (k === 'skin') continue; const o = [...s.items.keys()]; if (s.none && k !== 'cigarette') o.push(null); l.set[k] = any(o); delete l.paint[k]; if (l.set[k] && paintOf(k, l.set[k]) && Math.random() < .65) l.paint[k] = any(Object.values(C.COLOURS)); } for (const [k, s] of Object.entries(slots)) if (l.set[k]) for (const o of s.swaps || []) { l.set[o] = null; delete l.paint[o]; } l.name = 'New look'; wear(l); };
 $('shot').onclick = () => { $('snap').returnValue = ''; $('snap').showModal(); };
 $('snap').addEventListener('close', () => {
   const how = $('snap').returnValue; if (how !== 'back' && how !== 'clear') return; const w = 2000, asp = canvas.width / canvas.height, W = asp > 1 ? w : Math.round(w * asp), H = asp > 1 ? Math.round(w / asp) : w, c = el('canvas', {width: W, height: H}), x = c.getContext('2d');
@@ -660,7 +662,76 @@ $('reel').querySelector('form').onsubmit = async e => {
   catch (err) { console.warn(err); $('reel').close(); toast(err.say || 'The video couldn’t be made. Check your internet connection and try again.'); }
   finally { filming = null; R.setSize(16, 16, false); }
 };
-addEventListener('keydown', e => { if (!booted || $('found').open || $('snap').open || $('reel').open) return; const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range'; if (typing) return; if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); $('undo').click(); return; } if (e.target.tagName === 'BUTTON') return; if (e.key === ' ') { e.preventDefault(); $('play').click(); } if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); if ((e.key === 'Delete' || e.key === 'Backspace') && picked) { e.preventDefault(); remove(); } if (e.key === 'Escape') pick(null); });
+addEventListener('keydown', e => { if (!booted || document.querySelector('dialog[open]')) return; const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range'; if (typing) return; if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); $('undo').click(); return; } if (e.target.tagName === 'BUTTON') return; if (e.key === ' ') { e.preventDefault(); $('play').click(); } if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); if ((e.key === 'Delete' || e.key === 'Backspace') && picked) { e.preventDefault(); remove(); } if (e.key === 'Escape') pick(null); });
+
+// ---------- projects: everything on the stage under one name. Both outfits, the timeline, where they stand, the background and the camera. Kept in this browser; a file carries one to another computer
+const KIND = 'bagelboys-project', newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6), flat = o => Object.fromEntries(Object.entries(o || {}).filter(e => e[1]).sort((a, b) => a[0] < b[0] ? -1 : 1)), near = v => Math.round(v * 1000) / 1000;
+let proj = {id: null, name: '', was: '', sig: null, ...read(PROJ, {})}, stirT;
+const picked2 = p => ({color: p.color, set: p.set || null, pic: p.pic ? p.pid || 1 : 0});
+const setup = () => ({looks: BOYS.map((b, i) => as(i, () => copy(look))), scene: {acts: scene.acts.map(l => l.map(({k, ...b}) => ({...b}))), says: scene.says.map(l => l.map(({k, ...b}) => ({...b}))), place: scene.place.map(p => ({...p}))}, back: {color: back.color, set: back.set || null, pic: back.pic, pid: back.pid || 1}});
+const fresh = () => ({looks: BOYS.map(b => { const l = clean(C.LOOKS.find(l => l.name === b.name) || C.LOOKS[0]); l.set.skin = b.id; return l; }), scene: {acts: [[], []], says: [[], []], place: HOME.map(p => ({...p}))}, back: {color: BACKS.Sage, set: null, pic: false}, duo: true});
+const sigOf = s => JSON.stringify([s.looks.map(l => [flat(l.set), flat(l.paint)]), ['acts', 'says'].map(k => s.scene[k].map(l => l.map(b => [b.id, near(b.at), b.n || 1]))), s.scene.place.map(p => [near(p.x), near(p.z), near(p.r)]), picked2(s.back)]);      // what counts as a change. Turning the camera does not
+const dirty = () => sigOf(setup()) !== (proj.sig ?? sigOf(fresh())) || (proj.id ? proj.name !== proj.was : !!proj.name.trim());
+function drawProject() {
+  if (!booted) return; const d = dirty(), b = $('keepProj'), done = !!proj.id && !d; if (document.activeElement !== $('projName')) $('projName').value = proj.name; b.classList.toggle('main', !done); b.querySelector('.long').textContent = done ? 'Saved' : 'Save project'; b.querySelector('.short').textContent = done ? 'Saved' : 'Save'; b.setAttribute('aria-label', done ? 'Project saved' : 'Save project'); }
+const stay = () => { write(PROJ, proj); drawProject(); };
+stir = () => { clearTimeout(stirT); stirT = setTimeout(drawProject, 120); };
+const answer = d => new Promise(ok => { d.returnValue = ''; d.addEventListener('close', () => ok(d.returnValue), {once: true}); d.showModal(); });
+function sure(title, note, yes, no) { $('h-sure').textContent = title; $('sureNote').textContent = note; $('sureYes').textContent = yes; $('sureNo').hidden = !no; $('sureNo').textContent = no || ''; return answer($('sure')); }
+async function nameIt(title, value, yes) { $('h-naming').textContent = title; $('namingIn').value = value; $('namingYes').textContent = yes; const p = answer($('naming')); $('namingIn').select(); return await p === 'yes' ? $('namingIn').value.trim() || 'Untitled project' : null; }
+const allProjects = async () => (await shelf(s => s.getAll(IDBKeyRange.bound('p:', 'p:\uffff')))).sort((a, b) => b.at - a.at), putProject = p => shelf(s => s.put(p, 'p:' + p.id));
+const freeName = (name, list, id) => { const has = n => list.some(p => p.id !== id && p.name.toLowerCase() === n.toLowerCase()); if (!has(name)) return name; let n = 2; while (has(`${name} ${n}`)) n++; return `${name} ${n}`; };
+const NOKEEP = 'This browser won’t let the studio save projects. Private windows often block it.';
+const borrowed = s => s.looks.some(l => Object.values(l.set).some(x => /^in\d/.test(x || ''))) || s.scene.acts.flat().some(b => /^in\d/.test(b.id));
+async function saveProject(ask = !proj.id && !proj.name.trim()) {      // true = saved
+  let name = proj.name.trim() || 'Untitled project'; if (ask) { name = await nameIt('Name this project', '', 'Save project'); if (!name) return false; }
+  const s = setup(), sig = sigOf(s), c = el('canvas', {width: 320, height: 200}); filmFrame(c.getContext('2d'), T, 320, 200, false);
+  try { const id = proj.id || newId(); name = freeName(name.slice(0, 40), await allProjects(), id); await putProject({...s, id, name, at: Date.now(), duo, cam: {user, deg: view.deg, eye: eye.position.toArray(), to: orbit.target.toArray()}, picture: back.pic ? pic.blob : null, thumb: c.toDataURL('image/jpeg', .85)}); proj = {id, name, was: name, sig}; }
+  catch (e) { console.warn(e); toast(NOKEEP); return false; }
+  $('projName').value = name; stay(); toast(borrowed(s) ? `Saved “${name}”. Its imported items only last until you close the page.` : `Saved “${name}”.`); return true;
+}
+async function safe() {      // before something else takes the stage: true = go on
+  if (!dirty()) return true; const r = await sure('Save your changes first?', proj.name.trim() ? `“${proj.name.trim()}” has changes that aren’t saved.` : 'What’s on the stage isn’t saved as a project yet.', 'Save', 'Don’t save'); return r === 'yes' ? saveProject() : r === 'no'; }
+async function stageIt(p) {      // put a whole setup on the stage. Returns whether something it uses is missing
+  const lost = p.looks.some(l => Object.entries(l.set).some(([k, v]) => v && !slots[k]?.items.has(v))) || p.scene.acts.flat().some(b => !clips.has(b.id)) || p.scene.says.flat().some(b => !LINES.has(b.id)); if (p.back.set && SETS[p.back.set]) try { await openRoom(p.back.set); } catch {}
+  if (p.back.pic && p.picture) try { await hang(p.picture); shelf(s => s.put(p.picture, 'back')).catch(() => {}); } catch {}
+  hush(); pick(null); select(-1); BOYS.forEach((b, i) => as(i, () => { look = clean(p.looks[i] || {}); look.set.skin = b.id; apply(); jump = null; })); load(p.scene); past.length = 0; T = 0; wrapped = false; changed();
+  setBack({color: p.back.color, set: p.back.set || null, pic: !!(p.back.pic && p.picture), pid: p.back.pid || 1}); view.deg = p.cam?.deg || 0; show(p.duo !== false); markView(view.deg);
+  if (p.cam?.user) { user = true; orbit.target.fromArray(p.cam.to); eye.position.fromArray(p.cam.eye); orbit.update(); } BOYS.forEach((b, i) => drawWho(i)); return lost;
+}
+async function openProject(p, quiet) { const lost = await stageIt(p); proj = {id: p.id, name: p.name, was: p.name, sig: sigOf(setup())}; $('projName').value = p.name; stay(); if (!quiet) toast(lost ? `Opened “${p.name}”. Something it used was imported and isn’t here any more.` : `Opened “${p.name}”.`); }
+const day = t => { const d = new Date(t), n = new Date(), hm = d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}); return d.toDateString() === n.toDateString() ? `Today, ${hm}` : d.toLocaleDateString([], {day: 'numeric', month: 'short', year: 'numeric'}); };
+async function drawProjects(focus) {
+  let list; try { list = await allProjects(); } catch { toast(NOKEEP); return false; } const box = $('projList'); box.replaceChildren(); $('noProj').hidden = list.length > 0;
+  for (const p of list) {
+    const now = p.id === proj.id, open = el('button', {type: 'button', className: 'open'}, el('img', {src: p.thumb, alt: ''}), el('span', {}, el('strong', {textContent: p.name}), el('small', {textContent: now ? `Open now. Saved ${day(p.at).replace('Today', 'today')}` : day(p.at)}))); open.setAttribute('aria-label', now ? `${p.name}, open now` : `Open ${p.name}`);
+    open.onclick = async () => { if (now && !dirty()) { $('projects').close(); return; } if (now) { if (await sure('Go back to the saved version?', `The changes you made to “${p.name}” since you saved it will be lost.`, 'Go back') !== 'yes') return; } else if (!await safe()) return; box.classList.add('busy'); try { await openProject(p); $('projects').close(); } finally { box.classList.remove('busy'); } };
+    const act = (label, f) => { const b = el('button', {type: 'button', className: 'txt', textContent: label}); b.setAttribute('aria-label', `${label} ${p.name}`); b.onclick = f; return b; };
+    const row = el('li', {className: now ? 'on' : ''}, open, el('div', {}, act('Rename', async () => { const n = await nameIt('Rename project', p.name, 'Rename'); if (!n) return; p.name = freeName(n.slice(0, 40), list, p.id); await putProject(p); if (now) { proj.name = proj.was = p.name; $('projName').value = p.name; stay(); } drawProjects(p.id); }),
+      act('Duplicate', async () => { const q = {...p, id: newId(), name: freeName(`${p.name.slice(0, 35)} copy`, list), at: Date.now()}; await putProject(q); drawProjects(q.id); }), act('Export', () => exportProject(p)),
+      act('Delete', async () => { if (await sure(`Delete “${p.name}”?`, now ? 'This can’t be undone. What’s on the stage stays there, unsaved.' : 'This can’t be undone. Export it first if you may want it later.', 'Delete') !== 'yes') return; await shelf(s => s.delete('p:' + p.id)); if (now) { proj = {id: null, name: p.name, was: '', sig: null}; stay(); } drawProjects(true); toast(`Deleted “${p.name}”.`); }))); row.dataset.id = p.id; box.append(row);
+  }
+  if (focus) (box.querySelector(`[data-id="${focus}"] .open`) || box.querySelector('.open') || $('newProj')).focus(); return true;
+}
+const asURL = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
+async function exportProject(p) {
+  const {id, at, thumb, picture, ...rest} = p, a = el('a', {href: URL.createObjectURL(new Blob([JSON.stringify({kind: KIND, version: 1, ...rest, picture: picture ? await asURL(picture) : null})], {type: 'application/json'})), download: (p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project') + '.bagelboys.json'}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9e3); toast(borrowed(p) ? 'Exported. Imported outfits and actions aren’t in the file.' : `Exported “${p.name}”.`); }
+function readProject(j) {      // a file could hold anything, so only what is understood is taken over
+  if (j?.kind !== KIND || !Array.isArray(j.looks) || !j.scene) throw new Error('not a project'); const num = (v, lo, hi, d = 0) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d, words = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k, v]) => slots[k] && (v === null || typeof v === 'string' && v.length < 60))), three = v => Array.isArray(v) && v.length === 3 && v.every(n => Number.isFinite(n) && Math.abs(n) < 100);
+  const row = l => (Array.isArray(l) ? l : []).slice(0, 200).filter(b => b && typeof b.id === 'string').map(b => ({id: b.id, at: num(b.at, 0, 3600), n: num(b.n, 1, 60, 1), dur: Number.isFinite(b.dur) ? b.dur : undefined, lead: num(b.lead, 0, 60)}));
+  return {id: newId(), at: Date.now(), name: String(j.name || 'Imported project').slice(0, 40), looks: [0, 1].map(i => ({name: String(j.looks[i]?.name || BOYS[i].name).slice(0, 40), set: words(j.looks[i]?.set), paint: Object.fromEntries(Object.entries(words(j.looks[i]?.paint)).filter(e => e[1]))})), scene: {acts: [0, 1].map(i => row(j.scene.acts?.[i])), says: [0, 1].map(i => row(j.scene.says?.[i])), place: [0, 1].map(i => { const p = j.scene.place?.[i]; return {x: num(p?.x, -5, 5, HOME[i].x), z: num(p?.z, -5, 5, HOME[i].z), r: num(p?.r, -3600, 3600, HOME[i].r)}; })},
+    back: {color: /^#[0-9a-f]{6}$/i.test(j.back?.color) ? j.back.color : BACKS.Sage, set: Object.hasOwn(SETS, j.back?.set ?? '') ? j.back.set : null, pic: !!j.back?.pic, pid: Date.now()}, duo: j.duo !== false, cam: j.cam && three(j.cam.eye) && three(j.cam.to) ? {user: !!j.cam.user, deg: num(j.cam.deg, -360, 360), eye: j.cam.eye, to: j.cam.to} : null, picture: typeof j.picture === 'string' && /^data:image\/(webp|png|jpeg);base64,/.test(j.picture) ? j.picture : null};
+}
+async function openFile(file) {
+  if (!booted || !file) return; let p; try { p = readProject(JSON.parse(await file.text())); if (p.picture) p.picture = await (await fetch(p.picture)).blob(); } catch (e) { console.warn(e); toast(`${file.name} isn’t a Bagel Boys project.`); return; }
+  if (!await safe()) return; try { p.name = freeName(p.name, await allProjects()); } catch {} const lost = await stageIt(p); proj = {id: null, name: p.name, was: '', sig: null}; if (await saveProject()) toast(lost ? `Opened “${p.name}” and saved it here. Something it used was imported and isn’t in the file.` : `Opened “${p.name}” and saved it here.`); $('projects').close();
+}
+$('projBtn').onclick = async () => { if (await drawProjects()) $('projects').showModal(); }; $('projClose').onclick = () => $('projects').close();
+$('newProj').onclick = async () => { if (!await safe()) return; await stageIt(fresh()); proj = {id: null, name: '', was: '', sig: null}; $('projName').value = ''; stay(); $('projects').close(); toast('Started a new project.'); };
+$('openProj').onclick = () => $('projFile').click(); $('projFile').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; };
+$('projName').oninput = e => { proj.name = e.target.value; stay(); }; $('projName').onkeydown = e => { if (e.key === 'Enter') { e.target.blur(); saveProject(); } }; $('projName').onblur = () => { if (proj.id && !proj.name.trim()) { proj.name = proj.was; stay(); } };
+let saving = false; const keepIt = async () => { if (saving) return; saving = true; try { await saveProject(); } finally { saving = false; } }; $('keepProj').onclick = keepIt;
+addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); if (booted && !document.querySelector('dialog[open]')) keepIt(); } });
 
 // ---------- go
 async function start() {
@@ -672,7 +743,7 @@ async function start() {
   const order = Object.keys(C.ACTIONS), l = [...clips.values()].sort((a, b) => (a.group > b.group) - (a.group < b.group) || (order.indexOf(a.id) + 99) % 99 - (order.indexOf(b.id) + 99) % 99); clips.clear(); l.forEach(c => clips.set(c.id, c)); clips.forEach(linger); addLines(); if (calm) playing = false;
   ghost = new Character(); gpuff = new Smoke(ghost.scene); const before = read(LAST, null);
   BOYS.forEach((b, i) => { me = i; hero = new Character(); puff = new Smoke(hero.scene); look = null; sound = voice(); look = clean(read(LAST + '-' + b.id, null) || (before?.set?.skin === b.id ? before : null) || C.LOOKS.find(l => l.name === b.name) || C.LOOKS[0]); look.set.skin = b.id; hero.dress(look); b.s = stow(); });
-  load(read(SCENE, null)); booted = true; look0(0); drawActions(); sel = 0; select(-1); show(true); changed(); ui(); $('wait').hidden = true; shelf(s => s.get('back')).then(b => b && hang(b)).catch(() => {}).then(() => setBack()); if (lost.length) toast(`Couldn’t load ${lost.join(', ')}. ${location.protocol === 'file:' ? 'Extra files need the page to be on a web server.' : 'Check the name in outfits.js.'}`);
+  load(read(SCENE, null)); booted = true; look0(0); drawActions(); sel = 0; select(-1); show(true); changed(); ui(); $('wait').hidden = true; shelf(s => s.get('back')).then(b => b && hang(b)).catch(() => {}).then(() => setBack()); $('projName').value = proj.name; if (lost.length) toast(`Couldn’t load ${lost.join(', ')}. ${location.protocol === 'file:' ? 'Extra files need the page to be on a web server.' : 'Check the name in outfits.js.'}`);
   new ResizeObserver(() => { fit(canvas); if (!user) look0(view.deg); else { eye.aspect = canvas.clientWidth / canvas.clientHeight; eye.updateProjectionMatrix(); } drawTracks(); }).observe($('stage'));
   const clock = new THREE.Clock(), waits = () => onStage().some(i => as(i, () => asked && performance.now() - asked < 1500));
   function show1(dt) {      // one boy, exactly as he is at T
@@ -690,7 +761,7 @@ async function start() {
     const f = Math.round(T * FPS); $('nowTime').textContent = `${T.toFixed(1)} / ${total().toFixed(1)}${innerWidth > 1100 ? " s" : ""}`; $('nowFrame').textContent = `frame ${f}`; $('head').style.left = T * px + 'px'; $('scrub').value = T * 1000; $('scrub').setAttribute('aria-valuetext', `${T.toFixed(1)} seconds, frame ${f}`);
     if (playing && !dragging && lanes.offsetWidth > area.clientWidth) { const x = T * px; if (x > area.scrollLeft + area.clientWidth - 24 || x < area.scrollLeft) area.scrollLeft = Math.max(0, x - 40); }
   })();
-  window.SB = {filmFrame, soundtrack, ghost, clips, slots, sources, scene, progs, wear, bring, select, show, as, add, say, shift, remove, pick, find, go, total, setBack, setPicture, back, pic, BOYS, view, look0, eye, slots, bodyAt, smokeAt, onScreen, get sel() { return sel; }, get duo() { return duo; }, get hero() { return hero; }, get sound() { return sound; }, get playing() { return playing; }, get look() { return look; }, get T() { return T; }, get px() { return px; }, get picked() { return picked; }, set together(v) { together = v; }, pathOf, swingOf};
+  window.SB = {saveProject, dirty, openFile, readProject, setup, get proj() { return proj; }, get user() { return user; }, filmFrame, soundtrack, ghost, clips, slots, sources, scene, progs, wear, bring, select, show, as, add, say, shift, remove, pick, find, go, total, setBack, setPicture, back, pic, BOYS, view, look0, eye, slots, bodyAt, smokeAt, onScreen, get sel() { return sel; }, get duo() { return duo; }, get hero() { return hero; }, get sound() { return sound; }, get playing() { return playing; }, get look() { return look; }, get T() { return T; }, get px() { return px; }, get picked() { return picked; }, set together(v) { together = v; }, pathOf, swingOf};
 }
 $('stage').classList.add('empty'); start().then(() => $('stage').classList.remove('empty')).catch(e => { console.error(e); $('wait').textContent = 'The Bagel Boys couldn’t load. Check your internet connection, then reload the page.'; });
 </script>
