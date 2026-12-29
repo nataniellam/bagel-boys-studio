@@ -9,18 +9,21 @@ window.STUDIO = {
     {id: 'one', name: 'Bagel Boy', file: 'assets/bagel-boy.glb'},
     {id: 'two', name: 'Bagel Boy 2', file: 'assets/bagel-boy-2.glb'},
     {id: 'skater', name: 'Skater', file: 'assets/skater.glb'},
+    {id: 'baker', name: 'Baker', file: 'assets/baker.glb'},
     // {id: 'jacket', name: 'Varsity jacket', file: 'assets/jacket.glb'},
   ],
   // Item names. Without one, an item takes the name of its file.
-  ITEMS: {'skin/one': 'Golden', 'skin/two': 'Dark', 'cap/one': 'Forwards', 'cap/two': 'Backwards', 'shoe/one': 'Low-top', 'shoe/two': 'Shell toe', 'chain/two': 'Bead chain', 'cigarette/one': 'Lit', 'cap/skater': 'Beanie', 'shorts/skater': 'Cut-offs', 'keys/skater': 'On the belt', 'bands/skater': 'Skater', 'skateboard/skater': 'Under arm'},
+  ITEMS: {'skin/one': 'Golden', 'skin/two': 'Dark', 'cap/one': 'Forwards', 'cap/two': 'Backwards', 'shoe/one': 'Low-top', 'shoe/two': 'Shell toe', 'chain/two': 'Bead chain', 'cigarette/one': 'Lit', 'cap/skater': 'Beanie', 'shorts/skater': 'Cut-offs', 'keys/skater': 'On the belt', 'bands/skater': 'Skater', 'skateboard/skater': 'Under arm', 'cap/baker': 'Bandana', 'shorts/baker': 'Rolled jeans', 'apron/baker': 'Half apron', 'tattoo/baker': 'Back and sleeves'},
   HIDE: ['cigarette/two', 'sock/two'],                    // the same as the first one
-  // Slots in order. paint = the items that offer colours, and which part of their picture a colour replaces: vivid, grey, gold or white. own = the original colour.
+  // Slots in order. paint = the items that offer colours, and which part of their picture a colour replaces: vivid, grey, gold, white, wool, denim, navy, blot or wash. own = the original colour. turn = which side its picture shows, degrees. under = pulled in to fit below that slot.
   SLOTS: {
     skin: {label: 'Bagel'},
-    cap: {label: 'Cap', none: true, paint: {one: 'grey', two: 'grey', skater: 'wool'}, own: {one: '#4a484a', two: '#4a484a', skater: '#74664c'}},
+    tattoo: {label: 'Tattoos', none: true},                  // paint over his skin, not a mesh
+    cap: {label: 'Headwear', none: true, paint: {one: 'grey', two: 'grey', skater: 'wool', baker: 'blot'}, own: {one: '#4a484a', two: '#4a484a', skater: '#74664c', baker: '#faf0d8'}, turn: {baker: -70}},
     chain: {label: 'Chain', none: true, paint: {two: 'gold'}, own: '#f0ba26'},
-    shorts: {label: 'Shorts', none: true, paint: {skater: 'denim'}, own: '#7e6844'},
-    keys: {label: 'Keys', none: true, needs: 'shorts'},      // needs = only while something is worn in that slot. A piece with a `hang` note from Blender swings by itself
+    shorts: {under: {skater: 'apron'}, label: 'Shorts and jeans', none: true, paint: {skater: 'denim', baker: 'wash'}, own: {skater: '#7e6844', baker: '#464446'}},
+    keys: {label: 'Keys', none: true, needs: 'shorts', fits: ['skater'], not: 'apron'},      // needs = only while something is worn in that slot, fits = only with these items there, not = never together with that slot. A piece with a `hang` note from Blender swings by itself
+    apron: {label: 'Apron', none: true, paint: {baker: 'navy'}, own: '#3e4660'},
     bands: {label: 'Wristbands', none: true},
     shoe: {label: 'Sneakers', paint: {one: 'vivid', two: 'grey'}, own: {one: '#de241a', two: '#444445'}},
     sock: {label: 'Socks', paint: {one: 'white'}, own: '#f6f4ef', single: true},
@@ -38,6 +41,7 @@ window.STUDIO = {
     {name: 'Bagel Boy', set: {skin: 'one', cap: 'one', chain: null, shoe: 'one', sock: 'one', cigarette: 'one'}, paint: {}, back: '#f7be1f'},
     {name: 'Bagel Boy 2', set: {skin: 'two', cap: 'two', chain: 'two', shoe: 'two', sock: 'one', cigarette: 'one'}, paint: {}, back: '#f0392b'},
     {name: 'Skater', set: {skin: 'one', cap: 'skater', chain: null, shorts: 'skater', keys: 'skater', bands: 'skater', shoe: 'one', sock: 'one', skateboard: 'skater', cigarette: 'one'}, paint: {}, back: '#d1ddd3'},
+    {name: 'Baker', set: {skin: 'one', tattoo: null, cap: 'baker', chain: null, shorts: 'baker', apron: 'baker', shoe: 'one', sock: 'one', cigarette: 'one'}, paint: {}, back: '#ffffff'},
   ],
   ACTIONS: {idle: 'Idle', idle_look: 'Look round', walk: 'Walk', smoke: 'Smoke', talk: 'Talk', wave: 'Wave', point: 'Point', thumbs_up: 'Thumbs up', shrug: 'Shrug', surprised: 'Surprised', impatient: 'Impatient', celebrate: 'Celebrate'},
   LOOPS: ['idle', 'walk', 'talk', 'impatient'],
