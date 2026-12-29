@@ -17,7 +17,7 @@
 <header class="bar">
   <h1><img src="assets/icon.png" alt="" width="28" height="28"><span><span class="wide-only">Bagel Boys </span>Studio</span></h1>
   <label class="name"><span class="sr">Look name</span><input id="lookName" maxlength="40" autocomplete="off" spellcheck="false"></label>
-  <div class="do"><button class="btn" id="shuffle">Shuffle</button><button class="btn" id="import">Import GLB</button><button class="btn" id="shot">Save picture</button><button class="btn main" id="save">Save look</button></div>
+  <div class="do"><button class="btn" id="shuffle">Shuffle</button><button class="btn" id="import">Import GLB</button><button class="btn" id="shot" aria-label="Save picture"><span class="long">Save picture</span><span class="short">Picture</span></button><button class="btn" id="film" aria-label="Save video"><span class="long">Save video</span><span class="short">Video</span></button><button class="btn main" id="save">Save look</button></div>
   <input type="file" id="file" accept=".glb" hidden>
 </header>
 <main>
@@ -55,6 +55,10 @@
 </main>
 <dialog id="found" aria-labelledby="h-found"><form method="dialog"><h2 id="h-found"></h2><div id="foundList"></div><p class="note" id="foundNote">These stay until you close the page. To keep them, put the file in the assets folder and add it to outfits.js.</p><div class="do"><button class="btn" value="no">Cancel</button><button class="btn main" value="yes" id="foundAdd">Add to studio</button></div></form></dialog>
 <dialog id="snap" aria-labelledby="h-snap"><form method="dialog"><h2 id="h-snap">Save picture</h2><p class="note">Keep the background, or save just the Bagel Boys to place on something else.</p><div class="do"><button class="btn" value="clear">Transparent</button><button class="btn main" value="back">With background</button></div></form></dialog>
+<dialog id="reel" aria-labelledby="h-reel"><form method="dialog"><h2 id="h-reel">Save video</h2><p class="note" id="filmNote"></p>
+<div id="reelSet"><fieldset class="shapes"><legend class="sr">Shape</legend><label><input type="radio" name="shape" value="wide" checked><i style="width:44px;height:25px"></i>Landscape</label><label><input type="radio" name="shape" value="tall"><i style="width:25px;height:44px"></i>Vertical</label><label><input type="radio" name="shape" value="square"><i style="width:34px;height:34px"></i>Square</label></fieldset><label class="tick"><input type="checkbox" id="filmWords" checked>Show speech bubbles</label></div>
+<div id="reelRun" hidden><progress id="reelBar" aria-label="Making the video"></progress><p id="reelSay"></p></div>
+<div class="do"><button type="button" class="btn" id="reelNo">Cancel</button><button class="btn main" id="reelGo">Save video</button></div></form></dialog>
 <p id="toast" role="status"></p>
 <script type="module">
 import * as THREE from 'three';
@@ -97,7 +101,7 @@ const voice = () => { const a = new Audio(); a.preload = 'auto'; return a; }; le
 function speak() {      // the voice of the boy whose state is loaded
   const L = scene.says[me], b = L.find(b => T >= b.at && T < b.at + LINES.get(b.id).len - .06), next = b || L.find(b => b.at > T) || L[0], l = b && LINES.get(b.id), u = b ? T - b.at : 0;
   if (next && sound.line !== next.id && (b || sound.paused)) { sound.pause(); sound.line = next.id; sound.src = LINES.get(next.id).file; asked = 0; }
-  if (!playing || !b || !l.file || mute) { if (!sound.paused) sound.pause(); asked = 0; return null; }
+  if (!playing || !b || !l.file || mute || $('reel').open) { if (!sound.paused) sound.pause(); asked = 0; return null; }
   if (sound.playbackRate !== speed) sound.playbackRate = speed; if (!sound.paused) return b; if (asked || sound.ended && u > l.len - .3) return null;
   const mine = asked = performance.now(), who = me; if (Math.abs(sound.currentTime - u) > .03) sound.currentTime = u;
   sound.play().then(() => as(who, () => { if (asked === mine) asked = 0; }), e => as(who, () => { if (asked !== mine || e.name === 'AbortError') { if (asked === mine) asked = 0; return; } asked = 0; mute = true; if (e.name !== 'NotAllowedError') toast('The sound for that line couldn’t play, so he’s only mouthing it.'); })); return null;
@@ -574,12 +578,60 @@ $('shuffle').onclick = () => { const l = copy(look); for (const [k, s] of Object
 $('shot').onclick = () => { $('snap').returnValue = ''; $('snap').showModal(); };
 $('snap').addEventListener('close', () => {
   const how = $('snap').returnValue; if (how !== 'back' && how !== 'clear') return; const w = 2000, asp = canvas.width / canvas.height, W = asp > 1 ? w : Math.round(w * asp), H = asp > 1 ? Math.round(w / asp) : w, c = el('canvas', {width: W, height: H}), x = c.getContext('2d');
-  if (how === 'back') { x.fillStyle = back.color; x.fillRect(0, 0, W, H); if (back.pic) { const p = pic.img, k = Math.max(W / p.naturalWidth, H / p.naturalHeight), a = p.naturalWidth * k, b = p.naturalHeight * k; x.drawImage(p, (W - a) / 2, (H - b) / 2, a, b); } }
+  if (how === 'back') backdrop(x, W, H);
   paintAll(backFirst().map(i => as(i, () => [hero.scene, camOf(i)])), x, 0, 0, W, H); const name = `${duo ? 'bagel boys' : look.name || 'bagel boy'} ${Math.round(T * FPS)}`;
   c.toBlob(b => { const a = el('a', {href: URL.createObjectURL(b), download: name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.png'}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9e3); toast(how === 'back' ? 'Saved a picture with the background.' : 'Saved a picture with a transparent background.'); });
 });
 document.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => { document.querySelectorAll('[data-tab]').forEach(x => mark(x, x === b)); document.querySelectorAll('.panel').forEach(p => p.classList.toggle('show', p.id === b.dataset.tab)); document.body.classList.toggle('acting', b.dataset.tab === 'moves'); drawTracks(); }; }); $('outfit').classList.add('show');
-addEventListener('keydown', e => { if (!booted || $('found').open || $('snap').open) return; const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range'; if (typing) return; if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); $('undo').click(); return; } if (e.target.tagName === 'BUTTON') return; if (e.key === ' ') { e.preventDefault(); $('play').click(); } if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); if ((e.key === 'Delete' || e.key === 'Backspace') && picked) { e.preventDefault(); remove(); } if (e.key === 'Escape') pick(null); });
+// ---------- saving a video. Every frame is drawn from the timeline and packed into an MP4 here in the browser, so it never drops a frame and nothing is uploaded
+const MUXER = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.min.mjs', SIZES = {wide: [1920, 1080], tall: [1080, 1920], square: [1080, 1080]}, RATE = 48000; let filming = null;      // filming = {stop} while a video is being made: the stage waits
+function backdrop(x, W, H) { x.fillStyle = back.color; x.fillRect(0, 0, W, H); if (back.pic) { const p = pic.img, k = Math.max(W / p.naturalWidth, H / p.naturalHeight), a = p.naturalWidth * k, b = p.naturalHeight * k; x.drawImage(p, (W - a) / 2, (H - b) / 2, a, b); } }
+function bubble(x, i, text, W, H, both) {      // the same speech bubble as on the stage, above his head
+  const f = Math.round(Math.min(W, H) * .034), most = Math.min(f * 24, W * (both ? .46 : .86)); x.font = `500 ${f}px Chillax, system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  const wrap = m => { const out = ['']; for (const w of text.split(' ')) { const t = out.at(-1) ? out.at(-1) + ' ' + w : w; if (x.measureText(t).width > m && out.at(-1)) out.push(w); else out[out.length - 1] = t; } return out; }; let rows = wrap(most - f * 2); if (rows.length > 1) for (let m = most - f * 2; m > f * 4; m -= f / 2) { const r = wrap(m); if (r.length > rows.length) break; rows = r; }
+  const w = Math.max(...rows.map(r => x.measureText(r).width)) + f * 2, h = rows.length * f * 1.35 + f, v = new THREE.Vector3(scene.place[i].x, 1.72, scene.place[i].z).project(eye), px = (v.x + 1) / 2 * W, cx = Math.max(w / 2 + f, Math.min(W - w / 2 - f, px)), y = Math.max(f, (1 - v.y) / 2 * H - h - f * .8), tip = Math.max(cx - w / 2 + f * 1.4, Math.min(cx + w / 2 - f * 1.4, px)), s = f * .13;
+  x.lineWidth = s; x.lineJoin = 'round'; x.strokeStyle = '#14110f'; x.fillStyle = '#fff'; x.beginPath(); x.roundRect(cx - w / 2, y, w, h, f * .95); x.fill(); x.stroke(); x.beginPath(); x.moveTo(tip - f * .5, y + h - s / 2); x.lineTo(tip, y + h + f * .55); x.lineTo(tip + f * .5, y + h - s / 2); x.fill(); x.beginPath(); x.moveTo(tip - f * .5, y + h); x.lineTo(tip, y + h + f * .55); x.lineTo(tip + f * .5, y + h); x.stroke();
+  x.fillStyle = '#14110f'; rows.forEach((r, n) => x.fillText(r, cx, y + f * .5 + f * 1.35 * (n + .5)));
+}
+function zoomFor(a) {      // how much further back (or closer) the camera goes so the picture fits another shape. A zoom chosen by hand is kept
+  const v = eye.position.clone().sub(orbit.target), high = 2 * v.length() * Math.tan(FOV * Math.PI / 360), r = Math.atan2(v.x, v.z), across = onStage().map(i => scene.place[i].x * Math.cos(r) - scene.place[i].z * Math.sin(r)), need = (Math.max(...across) - Math.min(...across) + REACH * 2) / (high * a);
+  return user ? Math.max(1, Math.min(eye.aspect / a, need)) : Math.max(2.6 / high, need); }
+function filmFrame(x, time, W, H, words) {      // one finished frame, seen from the camera on the stage
+  const was = [eye.position.clone(), eye.aspect, wrapped], a = W / H; wrapped = false; eye.position.sub(orbit.target).multiplyScalar(zoomFor(a)).add(orbit.target); eye.aspect = a; eye.updateProjectionMatrix(); eye.updateMatrixWorld();
+  try { backdrop(x, W, H); const on = backFirst(), list = on.map(i => { const cam = camOf(i); return as(i, () => { const p = bodyAt(time); hero.pose(p.id, p.t, p.from, p.k, lipsAt(time)); puff.draw(smokeAt(time), look.set.cigarette, cam); return [hero.scene, cam]; }); }); paintAll(list, x, 0, 0, W, H); if (words) for (const i of on) { const l = as(i, () => lipsAt(time)); if (l && l.u < l.line.len) bubble(x, i, l.line.text, W, H, on.length > 1); } }
+  finally { eye.position.copy(was[0]); eye.aspect = was[1]; wrapped = was[2]; eye.updateProjectionMatrix(); eye.updateMatrixWorld(); }
+}
+async function soundtrack(secs) {      // the lines, mixed at the moments they are said
+  const L = onStage().flatMap(i => scene.says[i]); if (!L.length) return null; if (location.protocol === 'file:' && !window.VOICES) await new Promise((ok, no) => { document.head.append(el('script', {src: 'assets/voice-inline.js', onload: ok, onerror: no})); });
+  const mix = new OfflineAudioContext(2, Math.ceil(secs * RATE), RATE), got = {}; for (const id of new Set(L.map(b => b.id))) { const r = await fetch(window.VOICES?.[id] || LINES.get(id).file); if (!r.ok) throw new Error('voice ' + id); got[id] = await mix.decodeAudioData(await r.arrayBuffer()); }
+  for (const b of L) { const s = mix.createBufferSource(); s.buffer = got[b.id]; s.connect(mix.destination); s.start(Math.max(b.at, 2048 / RATE)); } return mix.startRendering();
+}
+const firstOf = async (list, ok) => { for (const c of list) try { if (await ok(c)) return c; } catch {} return null; };
+async function makeVideo([W, H], words, job, tell) {
+  if (!window.VideoEncoder) throw Object.assign(new Error('no encoder'), {say: 'This browser can’t make videos. Try an up-to-date Chrome, Edge or Safari.'}); const secs = total(), N = Math.max(1, Math.round(secs * FPS)), {Muxer, ArrayBufferTarget} = await import(MUXER);
+  const vc = c => ({codec: c, width: W, height: H, bitrate: 9e6, framerate: FPS}), codec = await firstOf(['avc1.640028', 'avc1.4d0028', 'avc1.42e028', 'vp09.00.40.08'], async c => (await VideoEncoder.isConfigSupported(vc(c))).supported); if (!codec) throw Object.assign(new Error('no codec'), {say: 'This browser can’t make a video this size.'});
+  const track = await soundtrack(N / FPS), ac = c => ({codec: c, sampleRate: RATE, numberOfChannels: 2, bitrate: 160e3}), voices = track && window.AudioEncoder ? await firstOf(['mp4a.40.2', 'opus'], async c => (await AudioEncoder.isConfigSupported(ac(c))).supported) : null;
+  const target = new ArrayBufferTarget(), mux = new Muxer({target, fastStart: 'in-memory', firstTimestampBehavior: 'offset', video: {codec: codec.startsWith('avc') ? 'avc' : 'vp9', width: W, height: H, frameRate: FPS}, ...(voices ? {audio: {codec: voices === 'opus' ? 'opus' : 'aac', sampleRate: RATE, numberOfChannels: 2}} : {})}); let bad = null; const fail = e => { bad ??= e; };
+  const video = new VideoEncoder({output: (c, m) => mux.addVideoChunk(c, m), error: fail}), audio = voices ? new AudioEncoder({output: (c, m) => mux.addAudioChunk(c, m), error: fail}) : null, c = el('canvas', {width: W, height: H}), x = c.getContext('2d', {alpha: false});
+  try {
+    video.configure(vc(codec)); if (audio) { audio.configure(ac(voices)); const n = track.length, step = RATE / 10, early = voices === 'opus' ? 0 : 2048;      // AAC encoders put about this many silent samples in front
+       for (let i = 0; i < n; i += step) { const k = Math.min(step, n - i), d = new Float32Array(k * 2); for (const ch of [0, 1]) d.set(track.getChannelData(ch).subarray(i + early, i + early + k), ch * k); const a = new AudioData({format: 'f32-planar', sampleRate: RATE, numberOfFrames: k, numberOfChannels: 2, timestamp: Math.round(i / RATE * 1e6), data: d}); audio.encode(a); a.close(); } }
+    const rest = new MessageChannel(), breathe = () => new Promise(r => { rest.port1.onmessage = r; rest.port2.postMessage(0); });      // lets the page react, and keeps going in a background tab
+    for (let i = 0; i < N; i++) { filmFrame(x, i / FPS, W, H, words); const f = new VideoFrame(c, {timestamp: Math.round(i / FPS * 1e6), duration: Math.round(1e6 / FPS)}); video.encode(f, {keyFrame: i % (FPS * 2) === 0}); f.close(); tell(i + 1, N); do await breathe(); while (video.encodeQueueSize > 6 && !bad && !job.stop); if (bad) throw bad; if (job.stop) return null; }
+    await video.flush(); if (audio) await audio.flush(); if (bad) throw bad; if (job.stop) return null; mux.finalize(); return {blob: new Blob([target.buffer], {type: 'video/mp4'}), silent: !!track && !voices};
+  } finally { for (const e of [video, audio]) if (e && e.state !== 'closed') e.close(); }
+}
+$('film').onclick = () => { hush(); const s = total(); $('filmNote').textContent = `The whole timeline, ${s.toFixed(1)} seconds, from where the camera is now.`; $('filmWords').parentNode.hidden = !onStage().some(i => scene.says[i].length); filmState(false); $('reel').showModal(); };
+const filmState = busy => { $('reelSet').hidden = busy; $('reelRun').hidden = !busy; $('reelGo').hidden = busy; };
+const stopFilm = () => { if (filming) filming.stop = true; }; $('reelNo').onclick = () => { stopFilm(); $('reel').close(); }; $('reel').addEventListener('close', stopFilm);
+$('reel').querySelector('form').onsubmit = async e => {
+  e.preventDefault(); if (filming) return; const job = filming = {stop: false}, size = SIZES[$('reel').querySelector('[name=shape]:checked').value], bar = $('reelBar'), say = $('reelSay'); bar.value = 0; say.textContent = 'Getting ready'; filmState(true); hush(); await document.fonts?.load('500 32px Chillax').catch(() => {});
+  try { const r = await makeVideo(size, $('filmWords').checked, job, (i, n) => { bar.max = n; bar.value = i; say.textContent = i === n ? 'Finishing' : `Frame ${i} of ${n}`; });
+    if (r) { const url = URL.createObjectURL(r.blob), a = el('a', {href: url, download: (duo ? 'bagel-boys' : (look.name || 'bagel boy').toLowerCase().replace(/[^a-z0-9]+/g, '-')) + '.mp4'}); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 6e4); $('reel').close(); toast(r.silent ? 'Saved the video without sound, because this browser can’t add it. Chrome and Edge can.' : 'Saved the video.'); } }
+  catch (err) { console.warn(err); $('reel').close(); toast(err.say || 'The video couldn’t be made. Check your internet connection and try again.'); }
+  finally { filming = null; R.setSize(16, 16, false); }
+};
+addEventListener('keydown', e => { if (!booted || $('found').open || $('snap').open || $('reel').open) return; const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range'; if (typing) return; if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); $('undo').click(); return; } if (e.target.tagName === 'BUTTON') return; if (e.key === ' ') { e.preventDefault(); $('play').click(); } if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); if ((e.key === 'Delete' || e.key === 'Backspace') && picked) { e.preventDefault(); remove(); } if (e.key === 'Escape') pick(null); });
 
 // ---------- go
 async function start() {
@@ -599,8 +651,8 @@ async function start() {
     const words = l && l.u < l.line.len ? l.line.text : '', b = BOYS[me].say; if (words && b.textContent !== words) b.textContent = words; b.classList.toggle('on', !!words); if (me === sel) markActions({id: progs[me].find(s => T >= s.at && T < s.end && s.b)?.id});
   }
   (function tick() {
-    requestAnimationFrame(tick); const dt = Math.min(clock.getDelta(), .1), on = backFirst(); orbit.update();
-    if (playing && !waits()) T += dt * speed; let led = false; for (const i of [0, 1].filter(i => on.includes(i))) as(i, () => { const b = speak(); if (!b) return; const d = sound.currentTime - (T - b.at); if (Math.abs(d) > .35 || led && Math.abs(d) > .08) sound.currentTime = Math.max(0, T - b.at); else if (!led) T += d * Math.min(1, dt * 8); led = true; });      // the voice leads, the picture follows
+    requestAnimationFrame(tick); if (filming) { clock.getDelta(); return; } const dt = Math.min(clock.getDelta(), .1), on = backFirst(); orbit.update();
+    if (playing && !waits() && !$('reel').open) T += dt * speed; let led = false; for (const i of [0, 1].filter(i => on.includes(i))) as(i, () => { const b = speak(); if (!b) return; const d = sound.currentTime - (T - b.at); if (Math.abs(d) > .35 || led && Math.abs(d) > .08) sound.currentTime = Math.max(0, T - b.at); else if (!led) T += d * Math.min(1, dt * 8); led = true; });      // the voice leads, the picture follows
     if (playing && T >= total()) { if (loop) { T %= total(); wrapped = true; } else { T = total(); playing = false; ui(); } }
     const [w, h] = fit(canvas), wide = canvas.clientWidth, xs = {}, list = []; for (const i of on) { const cam = camOf(i); as(i, () => { show1(dt); list.push([hero.scene, cam]); }); xs[i] = onScreen(i)[0]; }
     if (on.length > 1) { const [a, b] = [0, 1].sort((p, q) => xs[p] - xs[q]), W = i => BOYS[i].tag.offsetWidth / 2, need = W(a) + W(b) + 6 - (xs[b] - xs[a]); if (need > 0) { xs[a] -= need / 2; xs[b] += need / 2; } const l = W(a) + 8 - xs[a], r = xs[b] - (wide - W(b) - 8); if (l > 0) { xs[a] += l; xs[b] = Math.max(xs[b], xs[a] + W(a) + W(b) + 6); } if (r > 0) { xs[b] -= r; xs[a] = Math.min(xs[a], xs[b] - W(a) - W(b) - 6); } }      // the two name buttons never cover each other
@@ -609,7 +661,7 @@ async function start() {
     const f = Math.round(T * FPS); $('nowTime').textContent = `${T.toFixed(1)} / ${total().toFixed(1)}${innerWidth > 1100 ? " s" : ""}`; $('nowFrame').textContent = `frame ${f}`; $('head').style.left = T * px + 'px'; $('scrub').value = T * 1000; $('scrub').setAttribute('aria-valuetext', `${T.toFixed(1)} seconds, frame ${f}`);
     if (playing && !dragging && lanes.offsetWidth > area.clientWidth) { const x = T * px; if (x > area.scrollLeft + area.clientWidth - 24 || x < area.scrollLeft) area.scrollLeft = Math.max(0, x - 40); }
   })();
-  window.SB = {ghost, clips, slots, sources, scene, progs, wear, bring, select, show, as, add, say, shift, remove, pick, find, go, total, setBack, setPicture, back, pic, BOYS, view, look0, eye, slots, bodyAt, smokeAt, onScreen, get sel() { return sel; }, get duo() { return duo; }, get hero() { return hero; }, get sound() { return sound; }, get playing() { return playing; }, get look() { return look; }, get T() { return T; }, get px() { return px; }, get picked() { return picked; }, set together(v) { together = v; }, pathOf, swingOf};
+  window.SB = {filmFrame, soundtrack, ghost, clips, slots, sources, scene, progs, wear, bring, select, show, as, add, say, shift, remove, pick, find, go, total, setBack, setPicture, back, pic, BOYS, view, look0, eye, slots, bodyAt, smokeAt, onScreen, get sel() { return sel; }, get duo() { return duo; }, get hero() { return hero; }, get sound() { return sound; }, get playing() { return playing; }, get look() { return look; }, get T() { return T; }, get px() { return px; }, get picked() { return picked; }, set together(v) { together = v; }, pathOf, swingOf};
 }
 $('stage').classList.add('empty'); start().then(() => $('stage').classList.remove('empty')).catch(e => { console.error(e); $('wait').textContent = 'The Bagel Boys couldn’t load. Check your internet connection, then reload the page.'; });
 </script>

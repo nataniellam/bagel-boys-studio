@@ -22,6 +22,12 @@ Each boy has two rows: what he does, and what he says. Choosing an action adds i
 
 The scene is remembered in the browser. Imported actions last until the page closes.
 
+## Save a video
+
+**Save video** turns the whole timeline into a 1080p MP4 at 24 frames a second, landscape, vertical or square, with the voices and, if wanted, the speech bubbles. It is made in the browser and nothing is uploaded. It needs an up-to-date browser; one that can't add sound says so.
+
+After changing a recording in `assets/voice/`, rebuild `assets/voice-inline.js` as well. It holds the same files for when the page is opened by double click.
+
 ## Add outfits and actions
 
 1. Put the GLB in `assets/`.
