@@ -13,7 +13,7 @@
 <script src="lines.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
-<body>
+<body class="nobody">
 <header class="bar">
   <h1><img src="assets/icon.png" alt="" width="28" height="28"><span><span class="wide-only">Bagel Boys </span>Studio</span></h1>
   <label class="name"><span class="sr">Look name</span><input id="lookName" maxlength="40" autocomplete="off" spellcheck="false"></label>
@@ -23,17 +23,18 @@
 <main>
   <section class="panel left" id="outfit" aria-labelledby="h-outfit">
     <h2 id="h-outfit">Outfit</h2>
+    <div class="who"><p>Who do you want to dress?</p><div role="group" aria-label="Bagel Boy"></div></div>
     <div class="scroll"><div class="slot"><h3>Looks</h3><div class="tiles" id="looks"></div></div><div id="slots"></div></div>
   </section>
   <section class="mid" aria-label="Stage and timeline">
     <div class="stage" id="stage">
-      <canvas id="view" aria-label="The character. Drag to turn him, scroll to zoom."></canvas>
-      <p class="say" id="say" aria-hidden="true"></p>
+      <canvas id="view" aria-label="The Bagel Boys. Click one to select him, drag to turn them, scroll to zoom."></canvas>
       <p class="wait" id="wait">Loading the Bagel Boys</p>
-      <div class="views seg" role="group" aria-label="Camera"><button data-view="0">Front</button><button data-view="35">Three-quarter</button><button data-view="90">Side</button><button data-view="180">Back</button></div>
-      <div class="backs" role="group" aria-label="Backdrop" id="backs"></div>
+      <div class="views seg" role="group" aria-label="Camera"><button data-view="0">Front</button><button data-view="35" aria-label="Three-quarter"><span class="long">Three-quarter</span><span class="short">¾</span></button><button data-view="90">Side</button><button data-view="180">Back</button></div>
+      <div class="stagebar"><div class="seg" role="group" aria-label="Show"><button data-show="both">Both</button><button data-show="one">One</button></div><button class="btn" id="backBtn" aria-label="Background" aria-expanded="false" aria-controls="back"><i id="dot"></i><span class="long">Background</span></button></div>
+      <div class="back" id="back" role="group" aria-label="Background" hidden><h3>Colour</h3><div class="sw" id="backs"><label title="Any colour"><b>+</b><input type="color" id="anyBack" aria-label="Background: any colour"></label></div><h3>Picture</h3><div class="pics"><button id="usePic" class="pic" aria-label="Use your picture" hidden></button><button class="btn" id="addPic">Upload picture</button><button class="txt" id="noPic" hidden>Remove</button></div><p>It stays in this browser and isn’t sent anywhere.</p><input type="file" id="picture" accept="image/*" hidden></div>
     </div>
-    <div class="time">
+    <div class="time" id="time">
       <div class="play"><button class="btn main" id="play">Pause</button><button class="btn step" id="prev" aria-label="Back one frame">‹</button><button class="btn step" id="nextf" aria-label="Forward one frame">›</button>
         <p class="now"><strong id="nowName">Idle</strong> <span id="nowFrame"></span></p>
         <div class="seg" role="group" aria-label="Speed" id="speed"><button data-s=".25">¼×</button><button data-s=".5">½×</button><button data-s="1">1×</button></div>
@@ -43,11 +44,13 @@
   </section>
   <section class="panel right" id="moves" aria-labelledby="h-moves">
     <h2 id="h-moves">Actions</h2>
+    <div class="who"><p>Who do you want to move?</p><div role="group" aria-label="Bagel Boy"></div></div>
     <div class="scroll"><div id="actions"></div><button class="btn wide" id="all">Play all</button><button class="btn wide" id="import2">Import actions</button></div>
   </section>
   <div class="tabs seg" role="group" aria-label="Panel"><button data-tab="outfit" class="on" aria-pressed="true">Outfit</button><button data-tab="moves" aria-pressed="false">Actions</button></div>
 </main>
 <dialog id="found" aria-labelledby="h-found"><form method="dialog"><h2 id="h-found"></h2><div id="foundList"></div><p class="note" id="foundNote">These stay until you close the page. To keep them, put the file in the assets folder and add it to outfits.js.</p><div class="do"><button class="btn" value="no">Cancel</button><button class="btn main" value="yes" id="foundAdd">Add to studio</button></div></form></dialog>
+<dialog id="snap" aria-labelledby="h-snap"><form method="dialog"><h2 id="h-snap">Save picture</h2><p class="note">Keep the background, or save just the Bagel Boys to place on something else.</p><div class="do"><button class="btn" value="clear">Transparent</button><button class="btn main" value="back">With background</button></div></form></dialog>
 <p id="toast" role="status"></p>
 <script type="module">
 import * as THREE from 'three';
@@ -78,7 +81,7 @@ const addClip = (id, clip, label, group) => clips.set(id, {id, clip, label, grou
 
 // ---------- talking: a recorded line, with the hole as his mouth. The gestures stretch to fit the line, so voice, mouth and body share one timeline and scrubbing works
 const SHAPES = {rest: [-.3, 0], MBP: [-.62, .15], A: [1, .3], UH: [.55, .05], E: [.4, .85], I: [.3, .7], O: [.75, -.45], U: [.2, -.6], W: [-.05, -.65], FV: [-.38, .45], TH: [.12, .35], SH: [.15, -.35], S: [-.2, .65], L: [.35, .2], R: [.15, -.25], C: [.12, .15]};      // how open, how wide
-const LINES = new Map((C.LINES || []).map(l => [l.id, l])), LINE = 'bagelboys-line', TALK = 'talk', MOUTH = {rate: 60, early: .035, up: 26, down: 18, side: 20, open: .95, shut: 1.5, wide: .8, narrow: .85}, PAUSE = .7; let line = null;      // PAUSE = quiet after a line before it can repeat, s
+const LINES = new Map((C.LINES || []).map(l => [l.id, l])), LINE = 'bagelboys-line', TALK = 'talk', MOUTH = {rate: 60, early: .035, up: 26, down: 18, side: 20, open: .95, shut: 1.5, wide: .8, narrow: .85}, PAUSE = .7; let line = null, loop = true;      // PAUSE = quiet after a line before it can repeat, s
 function mouthOf(l) {      // [open, wide] through the line, eased the way a mouth moves
   if (l.track) return l.track; const n = Math.ceil((l.len + PAUSE) * MOUTH.rate) + 1, a = new Float32Array(n * 2), dt = 1 / MOUTH.rate; let o = 0, w = 0;
   for (let i = 0; i < n; i++) { const at = i * dt + MOUTH.early, m = l.mouth.find(x => at >= x[1] && at < x[2]), [O, W] = m ? SHAPES[m[0]] : at < l.mouth.at(-1)[2] ? SHAPES.rest : [0, 0]; o += (O - o) * (1 - Math.exp(-(O > o ? MOUTH.up : MOUTH.down) * dt)); w += (W - w) * (1 - Math.exp(-MOUTH.side * dt)); a[i * 2] = o; a[i * 2 + 1] = w; }
@@ -86,17 +89,18 @@ function mouthOf(l) {      // [open, wide] through the line, eased the way a mou
 }
 function mouthAt(id, t) { if (id !== TALK || !line || t < 0) return null; const a = mouthOf(line), x = Math.min(a.length / 2 - 1.001, t * MOUTH.rate), i = Math.floor(x), f = x - i, o = a[i * 2] * (1 - f) + a[i * 2 + 2] * f, w = a[i * 2 + 1] * (1 - f) + a[i * 2 + 3] * f; return {hole_open: Math.max(0, o) * MOUTH.open, hole_shrink: Math.min(.95, Math.max(0, -o) * MOUTH.shut), hole_wide: Math.max(0, w) * MOUTH.wide, hole_narrow: Math.max(0, -w) * MOUTH.narrow}; }
 const said = id => id === TALK && line ? line.id : '';
-function setLine(id) { line = LINES.get(id) || null; const c = clips.get(TALK); if (!c) return; c.base ??= c.dur; c.dur = line ? Math.ceil((line.len + PAUSE) * FPS) / FPS : c.base; c.frames = Math.round(c.dur * FPS); c.rate = Math.max(1, Math.round(c.dur / c.base)) * c.base / c.dur; if (line?.file) { sound.src = line.file; sound.load(); } }
-const sound = new Audio(); sound.preload = 'auto'; let asked = 0, mute = false;      // asked = when the sound was told to start; the picture waits for it, but never long
+const fitLine = () => { const c = clips.get(TALK); if (!c) return; c.base ??= c.dur; c.dur = line ? Math.ceil((line.len + PAUSE) * FPS) / FPS : c.base; c.frames = Math.round(c.dur * FPS); c.rate = Math.max(1, Math.round(c.dur / c.base)) * c.base / c.dur; };
+function setLine(id) { line = LINES.get(id) || null; fitLine(); if (line?.file) { sound.src = line.file; sound.load(); } }
+const voice = () => { const a = new Audio(); a.preload = 'auto'; return a; }; let sound = voice(), asked = 0, mute = false;      // asked = when the sound was told to start; the picture waits for it, but never long
 const speaking = () => playing && cur === TALK && line?.file && !mute && t >= 0 && t < line.len - .06;
 function speak() {
   if (!speaking()) { if (!sound.paused) sound.pause(); asked = 0; return; }
   if (sound.playbackRate !== speed) sound.playbackRate = speed; if (!sound.paused || asked || sound.ended && t > line.len - .3) return;
-  const mine = asked = performance.now(), l = line; if (Math.abs(sound.currentTime - t) > .03) sound.currentTime = t;
-  sound.play().then(() => { if (asked === mine) asked = 0; }, e => { if (asked !== mine || l !== line || e.name === 'AbortError') { if (asked === mine) asked = 0; return; } asked = 0; mute = true; if (e.name !== 'NotAllowedError') toast('The sound for that line couldn’t play, so he’s only mouthing it.'); });
+  const mine = asked = performance.now(), l = line, who = me; if (Math.abs(sound.currentTime - t) > .03) sound.currentTime = t;
+  sound.play().then(() => as(who, () => { if (asked === mine) asked = 0; }), e => as(who, () => { if (asked !== mine || l !== line || e.name === 'AbortError') { if (asked === mine) asked = 0; return; } asked = 0; mute = true; if (e.name !== 'NotAllowedError') toast('The sound for that line couldn’t play, so he’s only mouthing it.'); }));
 }
 const holding = () => asked && performance.now() - asked < 1500;
-document.addEventListener('visibilitychange', () => { if (document.hidden) sound.pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) hush(); });
 
 // ---------- recolouring: only the item's own colour changes, so ink lines, laces and shading stay
 const PAINT = {vivid: [1, .73], gold: [1, .871], grey: [2, .0637], white: [3, .92], wool: [4, .174], denim: [4, .209], navy: [5, .117], blot: [7, .84], wash: [6, .061], silk: [2, .0265]}, CLEAR = new THREE.DataTexture(new Uint8Array(4), 1, 1); CLEAR.needsUpdate = true;
@@ -235,9 +239,10 @@ const ownOf = (slot, id) => { const o = slots[slot].own; return typeof o === 'st
 
 // ---------- drawing: one hidden renderer, copied to whichever 2D canvas needs it
 const R = new THREE.WebGLRenderer({antialias: true, alpha: true}); R.setPixelRatio(1); R.setSize(16, 16, false); R.setScissorTest(true); R.setClearColor(0, 0); R.autoClear = false;
-function paint(scene, cam, ctx, x, y, w, h) {
+function paint(scene, cam, ctx, x, y, w, h) { paintAll([[scene, cam]], ctx, x, y, w, h); }
+function paintAll(list, ctx, x, y, w, h) {
   const s = R.domElement; if (s.width < w || s.height < h) R.setSize(Math.max(s.width, w), Math.max(s.height, h), false);
-  R.setViewport(0, 0, w, h); R.setScissor(0, 0, w, h); R.clear(); R.render(scene, cam); ctx.drawImage(s, 0, s.height - h, w, h, x, y, w, h);
+  R.setViewport(0, 0, w, h); R.setScissor(0, 0, w, h); R.clear(); for (const [scene, cam] of list) { R.clearDepth(); R.render(scene, cam); } ctx.drawImage(s, 0, s.height - h, w, h, x, y, w, h);
 }
 function frame(cam, asp, mid, tall, deg = 0, wide = 0) { cam.aspect = asp; const t = Math.max(tall, wide / asp), d = t / 2 / Math.tan(FOV * Math.PI / 360), a = -deg * Math.PI / 180; cam.position.set(mid.x + Math.sin(a) * d * -1, mid.y + d * .06, mid.z + Math.cos(a) * d); cam.lookAt(mid); cam.updateProjectionMatrix(); }
 const fit = (c, d = Math.min(devicePixelRatio || 1, 2)) => { const w = Math.round(c.clientWidth * d), h = Math.round(c.clientHeight * d); if (w && h && (c.width !== w || c.height !== h)) { c.width = w; c.height = h; } return [c.width, c.height]; };
@@ -245,14 +250,23 @@ const fit = (c, d = Math.min(devicePixelRatio || 1, 2)) => { const w = Math.roun
 // ---------- state
 let look, hero, ghost, cur = 'idle', t = 0, playing = true, speed = 1, queue = null, fadeFrom = null, fade = 1, user = false, stripJob = null, booted = false, puff, gpuff, live = {since: -Infinity, wrapped: false}, old = null, over = 0;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; if (calm) playing = false;
-const copy = l => ({name: l.name, set: {...l.set}, paint: {...l.paint}, back: l.back}), saved = () => read(STORE, []);
+
+// ---------- the two boys. Everything above and below works on one boy at a time: `as` lends it the other one's state for a moment
+const BOYS = C.FILES.slice(0, 2).map(f => ({id: f.id, name: f.name, s: null})), GAP = 1.4, WIDE = 3.55; let me = 0, sel = -1, duo = true, wait = null;      // me = whose state is loaded, sel = who is selected (-1: nobody yet), GAP = metres between them
+const stow = () => ({look, hero, puff, cur, t, playing, speed, queue, fadeFrom, fade, live, old, over, line, loop, sound, asked, mute, wait});
+function use(i) { if (i === me) return; BOYS[me].s = stow(); me = i; ({look, hero, puff, cur, t, playing, speed, queue, fadeFrom, fade, live, old, over, line, loop, sound, asked, mute, wait} = BOYS[i].s); fitLine(); }
+function as(i, f) { const was = me; use(i); try { return f(); } finally { use(was); } }
+const shown = () => me === sel, onStage = () => duo ? [0, 1] : [Math.max(0, sel)], asideOf = i => duo ? (i - .5) * GAP : 0, hush = () => BOYS.forEach((b, i) => as(i, () => { if (!sound.paused) sound.pause(); asked = 0; }));
+
+const copy = l => ({name: l.name, set: {...l.set}, paint: {...l.paint}}), saved = () => read(STORE, []);
 const clean = l => { const d = C.LOOKS[0], r = copy({...d, ...l, set: {...l.set}, paint: {...l.paint}}); for (const k of Object.keys(slots)) if (!(k in r.set) && slots[k].needs && slots[k].items.has(r.set[slots[k].needs])) r.set[k] = r.set[slots[k].needs]; else if (!(k in r.set) || r.set[k] && !slots[k].items.has(r.set[k])) r.set[k] = slots[k].none ? null : slots[k].items.has(d.set[k]) ? d.set[k] : [...slots[k].items.keys()][0]; for (const k of Object.keys(r.set)) if (!slots[k]) delete r.set[k]; return r; };
 
-function apply(all = true) {
+const mine = l => clean({...l, set: {...l.set, skin: look?.set.skin || BOYS[me].id}});      // a look dresses the selected boy; he stays the bagel he is
+function apply() {
   const g = cur && clips.has(cur) ? hero.seg(cur, t) : null, had = dur(); hero.dress(look); if (g && dur() !== had) { t = g.clip === cur ? g.t + (hero.carries && isFree(cur) ? moves.down.duration : 0) : 0; fade = 1; still(); }      // the board came or went: stay on the same moment of the action
-  $('stage').style.backgroundColor = look.back; document.querySelectorAll('#backs button').forEach(b => mark(b, b.dataset.c === look.back)); write(LAST, look); if (all) { drawSlots(); markLooks(); markActions(); film(); } }
+  write(LAST + '-' + BOYS[me].id, look); if (shown()) { drawSlots(); markLooks(); markActions(); film(); } drawWho(me); }
 const mark = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); };
-function wear(l) { look = clean(l); $('lookName').value = look.name; apply(); }
+function wear(l) { look = mine(l); if (shown()) $('lookName').value = look.name; apply(); }
 
 // ---------- smoke. Worked out from the frame, not simulated, so scrubbing, stepping and saved pictures always show the right smoke
 const SMOKE = {rate: 64, life: 1.7, rise: .29, sway: .036, thin: .007, wide: .02, ink: .0055,      // the thread off the lit end: circles a second, seconds, m/s, metres
@@ -341,7 +355,8 @@ function thumb(c, l, only) {      // `only` = show just that slot's item, close 
 function drawSlots() {
   const box = $('slots'), focus = document.activeElement?.dataset?.k; box.replaceChildren();
   for (const [k, s] of Object.entries(slots)) {
-    if (!s.items.size || !allowed(k, look)) continue; const row = el('div', {className: 'slot'}), tiles = el('div', {className: 'tiles'}), id = look.set[k], p = id && paintOf(k, id);
+    if (!s.items.size || !allowed(k, look) || k === 'skin' && s.items.size <= BOYS.length) continue;      // choosing a boy chooses his bagel
+    const row = el('div', {className: 'slot'}), tiles = el('div', {className: 'tiles'}), id = look.set[k], p = id && paintOf(k, id);
     const h = el('h3', {}, s.label); if (k !== 'skin') { const a = el('button', {className: 'txt', textContent: 'Import'}); a.dataset.k = k + '/+'; a.setAttribute('aria-label', `Import a new item for ${s.label}`); a.onclick = () => $('file').click(); h.append(a); } row.append(h);
     const put = (i, label, body) => { const b = el('button', {className: 'tile' + (i ? '' : ' none')}, ...body, el('span', {textContent: label})); b.dataset.k = k + '/' + i; b.setAttribute('aria-label', `${s.label}: ${label}`); mark(b, id === i); b.onclick = () => { look.set[k] = i; if (i) for (const o of s.swaps || []) { look.set[o] = null; delete look.paint[o]; } if (look.paint[k] && !(i && paintOf(k, i))) delete look.paint[k]; apply(); }; tiles.append(b); };
     if (!s.single || s.items.size > 1) { if (s.none) put(null, 'None', []); for (const [i, label] of s.items) { const c = el('canvas'); put(i, label, [c]); const l = copy(look); l.set[k] = i; if (!paintOf(k, i)) delete l.paint[k]; try { thumb(c, l, k); } catch (e) { console.warn(e); } }
@@ -358,8 +373,8 @@ function drawSlots() {
 }
 const same = (a, b) => { const f = l => JSON.stringify([Object.keys(slots).map(k => l.set[k] ?? null), Object.keys(slots).map(k => l.paint[k] ?? null)]); return f(a) === f(b); };
 function drawLooks() {
-  const box = $('looks'); box.replaceChildren(); const add = (l, i) => { const full = clean(l), c = el('canvas'), b = el('button', {className: 'tile'}, c, el('span', {textContent: l.name})); b.style.background = ''; b._look = full; b.setAttribute('aria-label', 'Look: ' + l.name); b.onclick = () => wear(l); const w = el('div', {className: 'lk'}, b); if (i !== undefined) { const d = el('button', {className: 'del', textContent: '×'}); d.setAttribute('aria-label', 'Delete look ' + l.name); d.onclick = () => { const s = saved(), [gone] = s.splice(i, 1); write(STORE, s); drawLooks(); toast(`Deleted “${gone.name}”.`); }; w.append(d); } box.append(w); thumb(c, full); };
-  C.LOOKS.forEach(l => add(l)); saved().forEach(add); markLooks();
+  const box = $('looks'); box.replaceChildren(); const add = (l, i) => { const full = mine(l), c = el('canvas'), b = el('button', {className: 'tile'}, c, el('span', {textContent: l.name})); b.style.background = ''; b._look = full; b.setAttribute('aria-label', 'Look: ' + l.name); b.onclick = () => wear(l); const w = el('div', {className: 'lk'}, b); if (i !== undefined) { const d = el('button', {className: 'del', textContent: '×'}); d.setAttribute('aria-label', 'Delete look ' + l.name); d.onclick = () => { const s = saved(), [gone] = s.splice(i, 1); write(STORE, s); drawLooks(); toast(`Deleted “${gone.name}”.`); }; w.append(d); } box.append(w); thumb(c, full); };
+  C.LOOKS.filter(l => !BOYS.some((b, i) => i !== me && b.name === l.name)).forEach(l => add(l)); saved().forEach(add); markLooks();
 }
 function markLooks() { document.querySelectorAll('#looks .tile').forEach(b => mark(b, same(b._look, look))); }
 
@@ -371,36 +386,82 @@ function drawActions() {
 }
 function lineList() {
   const box = el('div', {className: 'lines', id: 'lines', role: 'group'}); box.setAttribute('aria-label', 'What he says');
-  for (const [id, text] of [...[...LINES.values()].map(l => [l.id, l.text]), ['', 'No voice']]) { const b = el('button', {textContent: text}); b.dataset.line = id; b.onclick = () => { queue = null; setLine(id); write(LINE, id); run(TALK); }; box.append(b); }
+  for (const [id, text] of [...[...LINES.values()].map(l => [l.id, l.text]), ['', 'No voice']]) { const b = el('button', {textContent: text}); b.dataset.line = id; b.onclick = () => { queue = null; setLine(id); write(LINE + '-' + BOYS[me].id, id); run(TALK); }; box.append(b); }
   return box;
 }
-function markActions() { if ($('lines')) { $('lines').hidden = cur !== TALK; $('lines').querySelectorAll('button').forEach(b => mark(b, b.dataset.line === (line?.id || ''))); } document.querySelectorAll('.act').forEach(b => { mark(b, b.dataset.id === cur); b.lastChild.textContent = hero.span(b.dataset.id).toFixed(1) + ' s'; }); $('nowName').textContent = clips.get(cur).label; $('all').textContent = queue ? 'Stop' : 'Play all'; }
-const still = () => { live = {since: -Infinity, wrapped: false, lead: false}; old = null; over = 0; };      // scrubbed or stepped: show the smoke this frame would have
+function markActions() { if (!shown()) return; if ($('lines')) { $('lines').hidden = cur !== TALK; $('lines').querySelectorAll('button').forEach(b => mark(b, b.dataset.line === (line?.id || ''))); } document.querySelectorAll('.act').forEach(b => { mark(b, b.dataset.id === cur); b.lastChild.textContent = hero.span(b.dataset.id).toFixed(1) + ' s'; }); $('nowName').textContent = clips.get(cur).label; $('all').textContent = queue ? 'Stop' : 'Play all'; }
+const still = () => { wait = null; live = {since: -Infinity, wrapped: false, lead: false}; old = null; over = 0; };      // scrubbed or stepped: show the smoke this frame would have
 function entry(id) {      // where an action starts. If the board is on the ground now, he leaves it there when the next action needs his hand too, and picks it up first when it doesn't
   if (!hero.carries) return 0; const g = hero.seg(cur, t); if (hero.gripped(g)) return 0; const a = moves.down.duration, u = moves.up.duration;
   return isFree(id) ? g.mode === 'down' ? g.t : a : g.mode === 'up' ? g.t - u : -u;
 }
-function run(id, go = true) { if (go && !calm) { old = {id: cur, t: t + over, since: live.since, until: t + over, wrapped: live.wrapped, lead: live.lead}; over = 0; } else still(); const t1 = go && !calm ? entry(id) : 0; if (go && !calm) live = {since: t1, wrapped: false, lead: t1 < 0}; fadeFrom = {id: cur, t}; fade = go && !calm ? 0 : 1; cur = id; t = t1; playing = go; mute = false; if (!sound.paused) sound.pause(); asked = 0; speak(); markActions(); film(); ui(); }
-function ui() { $('play').textContent = playing ? 'Pause' : 'Play'; }
-function film() { const c = $('film'); const [w, h] = fit(c); if (!w) return; const n = Math.max(4, Math.min(16, Math.round(w / h / .82))); c.getContext('2d').clearRect(0, 0, w, h); stripJob = {i: 0, n, w, h, id: cur}; }
+function run(id, go = true) { if (go && !calm) { old = {id: cur, t: t + over, since: live.since, until: t + over, wrapped: live.wrapped, lead: live.lead}; over = 0; } else still(); const t1 = go && !calm ? entry(id) : 0; if (go && !calm) live = {since: t1, wrapped: false, lead: t1 < 0}; fadeFrom = wait === null ? {id: cur, t} : {id: 'idle', t: wait}; wait = null; fade = go && !calm ? 0 : 1; cur = id; t = t1; playing = go; if (go && duo && id === TALK && line) as(1 - me, () => { if (saying()) hold(); }); mute = false; if (!sound.paused) sound.pause(); asked = 0; speak(); markActions(); film(); ui(); }
+function ui() { if (shown()) $('play').textContent = playing ? 'Pause' : 'Play'; }
+function film() { if (sel >= 0 && !shown()) return; const c = $('film'); const [w, h] = fit(c); if (!w) return; const n = Math.max(4, Math.min(16, Math.round(w / h / .82))); c.getContext('2d').clearRect(0, 0, w, h); if (sel >= 0) stripJob = {i: 0, n, w, h, id: cur}; }
 function filmStep() {      // two poses per frame, so changing clothes never stutters
-  const j = stripJob; if (!j || j.id !== cur) { stripJob = null; return; } const ctx = $('film').getContext('2d'); if (!j.i || true) ghost.dress(look);
+  const j = stripJob; if (!j || j.id !== cur) { stripJob = null; return; } const ctx = $('film').getContext('2d'); ghost.dress(look);
   for (let q = 0; q < 2 && j.i < j.n; q++, j.i++) { const x0 = Math.round(j.i * j.w / j.n), cw = Math.round((j.i + 1) * j.w / j.n) - x0; const at = (j.i + .5) / j.n * ghost.span(cur); pathOf(cur, look.set.cigarette || C.FILES[0].id); ghost.pose(cur, at); frame(ghost.cam, cw / j.h, new THREE.Vector3(0, .80, 0), 1.72, view.deg, 1.15); gpuff.draw([{id: cur, t: at, since: -Infinity, until: Infinity}], look.set.cigarette, ghost.cam); paint(ghost.scene, ghost.cam, ctx, x0, 0, cw, j.h); }
   gpuff.clear(); if (j.i >= j.n) stripJob = null;
 }
 const dur = () => hero.span(cur), frames = () => Math.max(1, Math.round(dur() * FPS)), step = d => { playing = false; queue = null; still(); const f = frames(); t = ((Math.round(Math.max(0, t) * FPS) + d + f + 1) % (f + 1)) / FPS; fade = 1; ui(); };
 
+// ---------- taking turns. When both have a spoken line, one idles while the other talks. The one just picked goes first
+const saying = () => wait === null && playing && cur === TALK && !!line && t < line.len, hold = () => { if (!sound.paused) sound.pause(); asked = 0; old = {id: cur, t, since: live.since, until: t, wrapped: live.wrapped, lead: live.lead}; fadeFrom = {id: cur, t}; fade = 0; t = 0; wait = 0; };
+function turns(dt) {      // true while he is waiting for the other one to finish
+  if (!duo || !playing || cur !== TALK || !line) { wait = null; return false; } const busy = as(1 - me, saying);
+  if (wait === null) { if (!busy || t > .12) return false; hold(); return true; }
+  if (busy) { wait = (wait + dt * speed) % clips.get('idle').dur; return true; } old = {id: 'idle', t: wait, since: -Infinity, until: wait, wrapped: true, lead: false}; live = {since: 0, wrapped: false, lead: false}; fadeFrom = {id: 'idle', t: wait}; fade = 0; wait = null; return false;
+}
+
 // ---------- camera
 const view = {deg: 35}, canvas = $('view'), vctx = canvas.getContext('2d'), eye = new THREE.PerspectiveCamera(FOV, 1, .1, 80), orbit = new OrbitControls(eye, canvas); orbit.enablePan = false; orbit.minPolarAngle = .5; orbit.maxPolarAngle = 1.75; orbit.enableDamping = !calm;
-const TALL = 2.04; function look0(deg) { const a = (canvas.clientWidth || 1) / (canvas.clientHeight || 1); orbit.target.set(0, .84, 0); frame(eye, a, orbit.target, TALL, deg, 1.45); orbit.minDistance = eye.position.distanceTo(orbit.target) * .35; orbit.maxDistance = orbit.minDistance * 5; orbit.update(); view.deg = deg; markView(deg); }
+const TALL = 2.04; function look0(deg) { const a = (canvas.clientWidth || 1) / (canvas.clientHeight || 1); orbit.target.set(0, .84, 0); frame(eye, a, orbit.target, TALL, deg, duo ? WIDE : 1.45); orbit.minDistance = eye.position.distanceTo(orbit.target) * .35; orbit.maxDistance = orbit.minDistance * 5; orbit.update(); view.deg = deg; markView(deg); }
 function markView(deg) { document.querySelectorAll('[data-view]').forEach(b => mark(b, +b.dataset.view === deg)); }
 orbit.addEventListener('start', () => { user = true; }); let turned; orbit.addEventListener('end', () => { const p = eye.position.clone().sub(orbit.target); view.deg = Math.atan2(p.x, p.z) * 180 / Math.PI; markView(null); clearTimeout(turned); turned = setTimeout(film, 150); });
 document.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => { user = false; look0(+b.dataset.view); film(); }; });
 
+const cams = BOYS.map(() => new THREE.PerspectiveCamera()), side = new THREE.Vector3(); function camOf(i) { const c = cams[i]; c.copy(eye); c.position.addScaledVector(side.set(1, 0, 0).applyQuaternion(eye.quaternion), -asideOf(i)); return c; }      // each boy turns on his own spot, so they stay side by side from every direction
+const perMetre = () => (canvas.clientHeight || 1) / (2 * eye.position.distanceTo(orbit.target) * Math.tan(FOV * Math.PI / 360));
+
+// ---------- who is selected
+for (const [i, b] of BOYS.entries()) {
+  b.tag = el('button', {className: 'tag', textContent: b.name}); b.tag.onclick = () => select(i); b.say = el('p', {className: 'say'}); b.say.setAttribute('aria-hidden', 'true'); $('stage').append(b.tag, b.say); b.who = [];
+  document.querySelectorAll('.who div').forEach(w => { const c = el('canvas'), k = el('button', {}, c, el('span', {textContent: b.name})); k.dataset.boy = i; k.onclick = () => select(i); w.append(k); b.who.push(k); });
+}
+function drawWho(i) { if (sel < 0) as(i, () => BOYS[i].who.forEach(k => thumb(k.firstChild, look))); }      // his picture on the two buttons that ask who to dress
+function select(i) {
+  if (!booted || i === sel) return; use(Math.max(0, i)); sel = i; const none = i < 0; document.body.classList.toggle('nobody', none); BOYS.forEach((b, j) => [b.tag, ...b.who].forEach(k => mark(k, j === i)));
+  $('time').inert = none; for (const k of ['save', 'shuffle', 'lookName']) $(k).disabled = none; $('lookName').value = none ? '' : look.name; stripJob = null; if (none) { $('nowName').textContent = 'Select a Bagel Boy first'; $('nowFrame').textContent = ''; BOYS.forEach((b, j) => drawWho(j)); film(); return; }
+  if (!duo) { BOYS.forEach((b, j) => { if (j !== i) as(j, () => { if (!sound.paused) sound.pause(); asked = 0; }); }); } $('loop').checked = loop; document.querySelectorAll('[data-s]').forEach(x => mark(x, +x.dataset.s === speed)); drawLooks(); drawSlots(); markActions(); film(); ui();
+}
+function show(both) { duo = both; if (!both && sel < 0) select(0); hush(); document.querySelectorAll('[data-show]').forEach(b => mark(b, (b.dataset.show === 'both') === both)); document.body.classList.toggle('solo', !both); user = false; look0(view.deg); }
+document.querySelectorAll('[data-show]').forEach(b => { b.onclick = () => show(b.dataset.show === 'both'); });
+let down = null; canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; }); canvas.addEventListener('pointerup', e => { if (!down || !duo || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return; const b = canvas.getBoundingClientRect(), x = (e.clientX - b.left - b.width / 2) / perMetre(), i = x < 0 ? 0 : 1; if (Math.abs(x - asideOf(i)) < .62) select(i); });      // a click on a boy, not a drag
+
+// ---------- background: a colour, or a picture of your own. The picture never leaves this browser
+const BACK = 'bagelboys-back', back = {color: BACKS.Sage, pic: false, ...read(BACK, {})}, pic = {img: null, url: ''};
+const shelf = f => new Promise((ok, no) => { const q = indexedDB.open('bagelboys', 1); q.onupgradeneeded = () => q.result.createObjectStore('files'); q.onerror = () => no(q.error); q.onsuccess = () => { const d = q.result, x = d.transaction('files', 'readwrite'), g = f(x.objectStore('files')); x.oncomplete = () => { ok(g.result); d.close(); }; x.onerror = () => no(x.error); }; });
+function setBack(c = {}) {
+  Object.assign(back, c); if (!pic.img) back.pic = false; write(BACK, back); const st = $('stage').style; st.backgroundColor = back.color; st.backgroundImage = back.pic ? `url("${pic.url}")` : 'none'; const own = !Object.values(BACKS).includes(back.color), lab = $('anyBack').parentNode;
+  document.querySelectorAll('#backs button').forEach(b => mark(b, !back.pic && b.dataset.c === back.color)); lab.classList.toggle('on', own && !back.pic); lab.style.background = own ? back.color : ''; lab.firstChild.textContent = own ? '' : '+'; $('anyBack').value = back.color;
+  $('dot').style.background = back.pic ? `center/cover url("${pic.url}")` : back.color; $('usePic').hidden = $('noPic').hidden = !pic.img; $('usePic').style.backgroundImage = pic.img ? `url("${pic.url}")` : ''; mark($('usePic'), back.pic); $('addPic').textContent = pic.img ? 'Change' : 'Upload picture';
+}
+async function hang(blob) { const url = URL.createObjectURL(blob), img = new Image(); img.src = url; try { await img.decode(); } catch (e) { URL.revokeObjectURL(url); throw e; } if (pic.url) URL.revokeObjectURL(pic.url); pic.img = img; pic.url = url; }
+async function setPicture(file) {
+  if (!file) return; try {
+    const url = URL.createObjectURL(file), img = new Image(); img.src = url; await img.decode(); const w = img.naturalWidth || 1600, h = img.naturalHeight || 1200, k = Math.min(1, 2560 / Math.max(w, h)), c = el('canvas', {width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k))}); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    const small = await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('empty')), 'image/webp', .9)); await hang(small); setBack({pic: true}); await shelf(s => s.put(small, 'back')).catch(() => toast('Picture added. This browser won’t keep it after you close the page.'));
+  } catch (e) { console.warn(e); toast(`${file.name} couldn’t be opened. Try a JPG, PNG or WebP picture.`); }
+}
+for (const [n, c] of Object.entries(BACKS)) { const b = el('button', {title: n}); b.style.background = c; b.dataset.c = c; b.setAttribute('aria-label', 'Background colour: ' + n); b.onclick = () => setBack({color: c, pic: false}); $('backs').insertBefore(b, $('anyBack').parentNode); }
+$('anyBack').oninput = e => setBack({color: e.target.value, pic: false}); $('anyBack').onclick = () => setBack({pic: false}); $('usePic').onclick = () => setBack({pic: true}); $('addPic').onclick = () => $('picture').click(); $('picture').onchange = e => { setPicture(e.target.files[0]); e.target.value = ''; };
+$('noPic').onclick = () => { if (pic.url) URL.revokeObjectURL(pic.url); pic.img = null; pic.url = ''; setBack({pic: false}); shelf(s => s.delete('back')).catch(() => {}); $('addPic').focus(); };
+const openBack = on => { $('back').hidden = !on; $('backBtn').setAttribute('aria-expanded', on); }; $('backBtn').onclick = () => openBack($('back').hidden); addEventListener('pointerdown', e => { if (!$('back').hidden && !e.target.closest('#back, #backBtn')) openBack(false); }); addEventListener('keydown', e => { if (e.key === 'Escape' && !$('back').hidden) { openBack(false); $('backBtn').focus(); } });
+
 // ---------- importing
 let pending; const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 async function bring(file) {
-  if (!booted) return; if (!file || !/\.glb$/i.test(file.name)) { toast('Choose a .glb file exported from Blender.'); return; }
+  if (!booted) return; if (/^image\//.test(file?.type)) return setPicture(file); if (sel < 0) { toast('Select a Bagel Boy first, then import.'); return; } if (!file || !/\.glb$/i.test(file.name)) { toast('Choose a .glb file exported from Blender.'); return; }
   let g; try { g = await loader.parseAsync(await file.arrayBuffer(), ''); } catch (e) { console.warn(e); toast(`${file.name} couldn’t be read. Export it from Blender as a GLB and try again.`); return; }
   const name = nice(file.name.replace(/\.glb$/i, '')), id = 'in' + Date.now(), found = parts(g), have = new Set(Object.keys(hero.bones)); const fits = k => found[k].every(m => !m.isSkinnedMesh || m.skeleton.bones.every(b => have.has(b.name)));
   const wearable = Object.keys(found).filter(fits), misfit = Object.keys(found).length - wearable.length, moves = g.animations.filter(a => a.tracks.some(tr => have.has(tr.name.split('.')[0])));
@@ -423,22 +484,27 @@ let drag = 0; addEventListener('dragenter', e => { e.preventDefault(); drag++; d
 
 // ---------- buttons
 $('play').onclick = () => { playing = !playing; if (playing && t >= dur() - 1e-3) run(cur); ui(); }; $('prev').onclick = () => step(-1); $('nextf').onclick = () => step(1);
-$('scrub').oninput = e => { playing = false; queue = null; still(); fade = 1; t = Math.round(e.target.value / 1000 * frames()) / FPS; ui(); markActions(); };
+$('loop').onchange = e => { loop = e.target.checked; }; $('scrub').oninput = e => { playing = false; queue = null; still(); fade = 1; t = Math.round(e.target.value / 1000 * frames()) / FPS; ui(); markActions(); };
 $('scrub').onkeydown = e => { const d = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1}[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); step(d); } };
 document.querySelectorAll('[data-s]').forEach(b => { mark(b, b.dataset.s === '1'); b.onclick = () => { speed = +b.dataset.s; document.querySelectorAll('[data-s]').forEach(x => mark(x, x === b)); }; });
 $('all').onclick = () => { if (queue) { queue = null; markActions(); return; } queue = [...clips.keys()].filter(k => k !== 'idle'); const n = queue.shift(); run(n); };
-$('lookName').oninput = e => { look.name = e.target.value; write(LAST, look); }; $('lookName').onkeydown = e => { if (e.key === 'Enter') { e.target.blur(); $('save').click(); } };
+$('lookName').oninput = e => { look.name = e.target.value; write(LAST + '-' + BOYS[me].id, look); }; $('lookName').onkeydown = e => { if (e.key === 'Enter') { e.target.blur(); $('save').click(); } };
 $('save').onclick = () => {
-  const s = saved(), l = copy(look); l.name = l.name.trim() || 'Untitled look'; if (C.LOOKS.some(x => x.name === l.name)) { if (same(clean(C.LOOKS.find(x => x.name === l.name)), look)) { toast(`“${l.name}” is already here. Change something first, then save.`); return; } let n = 2; while (s.some(x => x.name === `${l.name} look ${n}`)) n++; l.name = `${l.name} look ${n}`; }
-  const at = s.findIndex(x => x.name === l.name); if (at < 0) s.push(l); else s[at] = l; if (!write(STORE, s)) { toast('This browser won’t let the studio save looks.'); return; } look.name = l.name; $('lookName').value = l.name; write(LAST, look); drawLooks();
+  const s = saved(), l = copy(look); l.name = l.name.trim() || 'Untitled look'; if (C.LOOKS.some(x => x.name === l.name)) { if (same(mine(C.LOOKS.find(x => x.name === l.name)), look)) { toast(`“${l.name}” is already here. Change something first, then save.`); return; } let n = 2; while (s.some(x => x.name === `${l.name} look ${n}`)) n++; l.name = `${l.name} look ${n}`; }
+  const at = s.findIndex(x => x.name === l.name); if (at < 0) s.push(l); else s[at] = l; if (!write(STORE, s)) { toast('This browser won’t let the studio save looks.'); return; } look.name = l.name; $('lookName').value = l.name; write(LAST + '-' + BOYS[me].id, look); drawLooks();
   const temp = Object.values(l.set).some(x => x && x.startsWith('in')); toast(temp ? `Saved “${l.name}”. Its imported items only last until you close the page.` : at < 0 ? `Saved “${l.name}”.` : `Updated “${l.name}”.`);
 };
 const any = a => a[Math.floor(Math.random() * a.length)];
-$('shuffle').onclick = () => { const l = copy(look); for (const [k, s] of Object.entries(slots)) { const o = [...s.items.keys()]; if (s.none && k !== 'cigarette') o.push(null); l.set[k] = any(o); delete l.paint[k]; if (l.set[k] && paintOf(k, l.set[k]) && Math.random() < .65) l.paint[k] = any(Object.values(C.COLOURS)); } for (const [k, s] of Object.entries(slots)) if (l.set[k]) for (const o of s.swaps || []) { l.set[o] = null; delete l.paint[o]; } l.name = 'New look'; wear(l); };
-$('shot').onclick = () => { const w = 2000, asp = canvas.width / canvas.height, W = asp > 1 ? w : Math.round(w * asp), H = asp > 1 ? Math.round(w / asp) : w, c = el('canvas', {width: W, height: H}); paint(hero.scene, eye, c.getContext('2d'), 0, 0, W, H); c.toBlob(b => { const a = el('a', {href: URL.createObjectURL(b), download: `${(look.name || 'bagel boy').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${cur.replace(/^in\d+:/, '')}-${Math.round(Math.max(0, t) * FPS)}.png`}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9e3); toast('Saved a picture with a transparent background.'); }); };
-for (const [n, c] of Object.entries(BACKS)) { const b = el('button', {title: n}); b.style.background = c; b.dataset.c = c; b.setAttribute('aria-label', 'Backdrop: ' + n); b.onclick = () => { look.back = c; apply(false); }; $('backs').append(b); }
+$('shuffle').onclick = () => { const l = copy(look); for (const [k, s] of Object.entries(slots)) { if (k === 'skin') continue; const o = [...s.items.keys()]; if (s.none && k !== 'cigarette') o.push(null); l.set[k] = any(o); delete l.paint[k]; if (l.set[k] && paintOf(k, l.set[k]) && Math.random() < .65) l.paint[k] = any(Object.values(C.COLOURS)); } for (const [k, s] of Object.entries(slots)) if (l.set[k]) for (const o of s.swaps || []) { l.set[o] = null; delete l.paint[o]; } l.name = 'New look'; wear(l); };
+$('shot').onclick = () => { $('snap').returnValue = ''; $('snap').showModal(); };
+$('snap').addEventListener('close', () => {
+  const how = $('snap').returnValue; if (how !== 'back' && how !== 'clear') return; const w = 2000, asp = canvas.width / canvas.height, W = asp > 1 ? w : Math.round(w * asp), H = asp > 1 ? Math.round(w / asp) : w, c = el('canvas', {width: W, height: H}), x = c.getContext('2d');
+  if (how === 'back') { x.fillStyle = back.color; x.fillRect(0, 0, W, H); if (back.pic) { const p = pic.img, k = Math.max(W / p.naturalWidth, H / p.naturalHeight), a = p.naturalWidth * k, b = p.naturalHeight * k; x.drawImage(p, (W - a) / 2, (H - b) / 2, a, b); } }
+  paintAll(onStage().map(i => as(i, () => [hero.scene, camOf(i)])), x, 0, 0, W, H); const name = duo ? 'bagel boys' : `${look.name || 'bagel boy'} ${bare(cur)} ${Math.round(Math.max(0, t) * FPS)}`;
+  c.toBlob(b => { const a = el('a', {href: URL.createObjectURL(b), download: name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.png'}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9e3); toast(how === 'back' ? 'Saved a picture with the background.' : 'Saved a picture with a transparent background.'); });
+});
 document.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => { document.querySelectorAll('[data-tab]').forEach(x => mark(x, x === b)); document.querySelectorAll('.panel').forEach(p => p.classList.toggle('show', p.id === b.dataset.tab)); }; }); $('outfit').classList.add('show');
-addEventListener('keydown', e => { if (!booted || $('found').open || /^(INPUT|BUTTON|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox') return; if (e.key === ' ') { e.preventDefault(); $('play').click(); } if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); });
+addEventListener('keydown', e => { if (!booted || sel < 0 || $('found').open || $('snap').open || /^(INPUT|BUTTON|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox') return; if (e.key === ' ') { e.preventDefault(); $('play').click(); } if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); });
 
 // ---------- go
 async function start() {
@@ -447,21 +513,28 @@ async function start() {
   if (got[0].status !== 'fulfilled') throw got[0].reason; const lost = []; base = got[0].value;
   got.forEach((r, i) => { const f = C.FILES[i]; if (r.status !== 'fulfilled') { lost.push(f.file); return; } r.value.scene.traverse(o => { if (o.isMesh) for (const m of [o.material].flat()) if (m.map) m.map.anisotropy = 8; }); addSource(f.id, f.name, r.value); for (const a of r.value.animations) if (C.CARRY.clips[a.name]) moves[C.CARRY.clips[a.name]] = a; else if (!clips.has(a.name)) addClip(a.name, a, C.ACTIONS[a.name] || nice(a.name), C.LOOPS.includes(a.name) ? 'Loops' : 'One-offs'); });
   for (const v of C.VARIANTS) if (sources[v.of]?.parts[v.slot]) { sources[v.id] = {id: v.id, name: v.name, parts: {[v.slot]: sources[v.of].parts[v.slot]}}; slots[v.slot].items.set(v.id, v.name); }
-  const order = Object.keys(C.ACTIONS), l = [...clips.values()].sort((a, b) => (a.group > b.group) - (a.group < b.group) || (order.indexOf(a.id) + 99) % 99 - (order.indexOf(b.id) + 99) % 99); clips.clear(); l.forEach(c => clips.set(c.id, c)); const last = read(LINE, C.LINE); setLine(last === '' || LINES.has(last) ? last : C.LINE);
-  hero = new Character(); ghost = new Character(); puff = new Smoke(hero.scene); gpuff = new Smoke(ghost.scene); look = clean(read(LAST, null) || C.LOOKS[0]); $('lookName').value = look.name; booted = true; look0(35); drawLooks(); drawActions(); apply(); ui(); $('wait').hidden = true; if (lost.length) toast(`Couldn’t load ${lost.join(', ')}. ${location.protocol === 'file:' ? 'Extra files need the page to be on a web server.' : 'Check the name in outfits.js.'}`);
+  const order = Object.keys(C.ACTIONS), l = [...clips.values()].sort((a, b) => (a.group > b.group) - (a.group < b.group) || (order.indexOf(a.id) + 99) % 99 - (order.indexOf(b.id) + 99) % 99); clips.clear(); l.forEach(c => clips.set(c.id, c));
+  ghost = new Character(); gpuff = new Smoke(ghost.scene); const before = read(LAST, null);
+  BOYS.forEach((b, i) => { me = i; hero = new Character(); puff = new Smoke(hero.scene); look = null; const said = read(LINE + '-' + b.id, read(LINE, C.LINE)); sound = voice(); setLine(said === '' || LINES.has(said) ? said : C.LINE); look = clean(read(LAST + '-' + b.id, null) || (before?.set?.skin === b.id ? before : null) || C.LOOKS.find(l => l.name === b.name) || C.LOOKS[0]); look.set.skin = b.id; live = {since: -Infinity, wrapped: false}; t = calm ? 0 : i * 1.7; hero.dress(look); b.s = stow(); });      // the second one starts a little later, or they would breathe as one
+  booted = true; look0(35); drawActions(); sel = 0; select(-1); show(true); $('wait').hidden = true; shelf(s => s.get('back')).then(b => b && hang(b)).catch(() => {}).then(() => setBack()); if (lost.length) toast(`Couldn’t load ${lost.join(', ')}. ${location.protocol === 'file:' ? 'Extra files need the page to be on a web server.' : 'Check the name in outfits.js.'}`);
   new ResizeObserver(() => { fit(canvas); if (!user) look0(view.deg); else { eye.aspect = canvas.clientWidth / canvas.clientHeight; eye.updateProjectionMatrix(); } film(); }).observe($('stage'));
   const clock = new THREE.Clock();
-  (function tick() {
-    requestAnimationFrame(tick); const dt = Math.min(clock.getDelta(), .1);
-    speak(); if (playing && !holding()) { const b = t; t += dt * speed; if (speaking() && !sound.paused) { const d = sound.currentTime - t; if (Math.abs(d) > .35) sound.currentTime = t; else t += d * Math.min(1, dt * 8); }      // the voice leads, the picture follows if (b < 0 && t >= 0) { fadeFrom = {id: cur, t: -1e-4}; fade = 0; }      // board picked up: ease into the action
-      if (t >= dur()) { if (queue) { if (queue.length) run(queue.shift()); else { queue = null; run('idle'); } } else if ($('loop').checked) { t %= dur(); live.since -= dur(); live.wrapped = true; live.lead = false; } else { over = 1e-6; t = dur(); playing = false; ui(); } } } else if (over) over += dt * speed;      // stopped at the end of a one-off: he holds still, the smoke drifts on
+  function advance(dt) {      // one boy, one step on
+    const quiet = turns(dt); if (!quiet) speak(); if (playing && !quiet && !holding()) { const b = t; t += dt * speed;
+      if (speaking() && !sound.paused) { const d = sound.currentTime - t; if (Math.abs(d) > .35) sound.currentTime = t; else t += d * Math.min(1, dt * 8); }      // the voice leads, the picture follows
+      if (b < 0 && t >= 0) { fadeFrom = {id: cur, t: -1e-4}; fade = 0; }      // board picked up: ease into the action
+      if (t >= dur()) { if (queue) { if (queue.length) run(queue.shift()); else { queue = null; run('idle'); } } else if (loop) { t %= dur(); live.since -= dur(); live.wrapped = true; live.lead = false; } else { over = 1e-6; t = dur(); playing = false; ui(); } } } else if (over) over += dt * speed;      // stopped at the end of a one-off: he holds still, the smoke drifts on
     if (old && playing) { old.t += dt * speed; if (old.t - old.until > 2) old = null; }
-    fade = Math.min(1, fade + dt / FADE); hero.pose(cur, t, fade < 1 ? fadeFrom : null, fade); orbit.update();
-    const [w, h] = fit(canvas); vctx.clearRect(0, 0, w, h); puff.draw([{id: cur, t: t + over, until: Infinity, ...live}, ...(old ? [old] : [])], look.set.cigarette, eye); paint(hero.scene, eye, vctx, 0, 0, w, h); if (stripJob) filmStep();
-    const words = cur === TALK && line && t >= 0 && t < line.len ? line.text : ''; if (words) $('say').textContent = words; $('say').classList.toggle('on', !!words);
+    fade = Math.min(1, fade + dt / FADE); const [id, at] = quiet ? ['idle', wait] : [cur, t]; hero.pose(id, at, fade < 1 ? fadeFrom : null, fade); puff.draw([quiet ? {id, t: at, since: -Infinity, until: Infinity, wrapped: true} : {id, t: t + over, until: Infinity, ...live}, ...(old ? [old] : [])], look.set.cigarette, eye);
+    const words = !quiet && cur === TALK && line && t >= 0 && t < line.len ? line.text : '', b = BOYS[me].say; if (words && b.textContent !== words) b.textContent = words; b.classList.toggle('on', !!words);
+  }
+  (function tick() {
+    requestAnimationFrame(tick); const dt = Math.min(clock.getDelta(), .1), on = onStage(), list = []; orbit.update(); const [w, h] = fit(canvas), m = perMetre(), wide = canvas.clientWidth;
+    for (const i of on) as(i, () => { advance(dt); list.push([hero.scene, camOf(i)]); const x = Math.max(56, Math.min(wide - 56, wide / 2 + asideOf(i) * m)); BOYS[i].tag.style.left = x + 'px'; BOYS[i].say.style.left = x + 'px'; }); BOYS.forEach((b, i) => { if (!on.includes(i)) b.say.classList.remove('on'); });
+    vctx.clearRect(0, 0, w, h); paintAll(list, vctx, 0, 0, w, h); if (sel < 0) return; if (stripJob) filmStep();
     const n = frames(), at = Math.max(0, t), f = Math.min(n, Math.round(at * FPS)); $('nowFrame').textContent = innerWidth > 860 ? `frame ${f} of ${n}` : `${f}/${n}`; $('head').style.left = at / dur() * 100 + '%'; if (document.activeElement !== $('scrub') || playing) $('scrub').value = at / dur() * 1000; $('scrub').setAttribute('aria-valuetext', `Frame ${f} of ${n}`);
   })();
-  window.SB = {hero, ghost, clips, slots, sources, wear, run, bring, get look() { return look; }, get cur() { return cur; }, get t() { return t; }, get line() { return line; }, sound, mouthAt, puff, pathOf, swingOf, get busy() { return !!stripJob; }};
+  window.SB = {ghost, clips, slots, sources, wear, run, bring, select, show, as, setBack, setPicture, back, pic, BOYS, view, look0, get sel() { return sel; }, get duo() { return duo; }, get hero() { return hero; }, get puff() { return puff; }, get sound() { return sound; }, get playing() { return playing; }, get wait() { return wait; }, get look() { return look; }, get cur() { return cur; }, get t() { return t; }, get line() { return line; }, mouthAt, pathOf, swingOf, get busy() { return !!stripJob; }};
 }
 $('stage').classList.add('empty'); start().then(() => $('stage').classList.remove('empty')).catch(e => { console.error(e); $('wait').textContent = 'The Bagel Boys couldn’t load. Check your internet connection, then reload the page.'; });
 </script>
