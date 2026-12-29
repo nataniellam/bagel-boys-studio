@@ -10,6 +10,7 @@
 <link href="https://api.fontshare.com/v2/css?f[]=chillax@400,500,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="studio.css">
 <script src="outfits.js"></script>
+<script src="lines.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
 <body>
@@ -27,6 +28,7 @@
   <section class="mid" aria-label="Stage and timeline">
     <div class="stage" id="stage">
       <canvas id="view" aria-label="The character. Drag to turn him, scroll to zoom."></canvas>
+      <p class="say" id="say" aria-hidden="true"></p>
       <p class="wait" id="wait">Loading the Bagel Boys</p>
       <div class="views seg" role="group" aria-label="Camera"><button data-view="0">Front</button><button data-view="35">Three-quarter</button><button data-view="90">Side</button><button data-view="180">Back</button></div>
       <div class="backs" role="group" aria-label="Backdrop" id="backs"></div>
@@ -73,6 +75,28 @@ function addSource(id, name, g, only) {
 }
 const moves = {};      // the clips that only carry the board: he crouches, puts it down, picks it up. Never listed as actions
 const addClip = (id, clip, label, group) => clips.set(id, {id, clip, label, group, dur: clip.duration, frames: Math.max(1, Math.round(clip.duration * FPS))});
+
+// ---------- talking: a recorded line, with the hole as his mouth. The gestures stretch to fit the line, so voice, mouth and body share one timeline and scrubbing works
+const SHAPES = {rest: [-.3, 0], MBP: [-.62, .15], A: [1, .3], UH: [.55, .05], E: [.4, .85], I: [.3, .7], O: [.75, -.45], U: [.2, -.6], W: [-.05, -.65], FV: [-.38, .45], TH: [.12, .35], SH: [.15, -.35], S: [-.2, .65], L: [.35, .2], R: [.15, -.25], C: [.12, .15]};      // how open, how wide
+const LINES = new Map((C.LINES || []).map(l => [l.id, l])), LINE = 'bagelboys-line', TALK = 'talk', MOUTH = {rate: 60, early: .035, up: 26, down: 18, side: 20, open: .95, shut: 1.5, wide: .8, narrow: .85}, PAUSE = .7; let line = null;      // PAUSE = quiet after a line before it can repeat, s
+function mouthOf(l) {      // [open, wide] through the line, eased the way a mouth moves
+  if (l.track) return l.track; const n = Math.ceil((l.len + PAUSE) * MOUTH.rate) + 1, a = new Float32Array(n * 2), dt = 1 / MOUTH.rate; let o = 0, w = 0;
+  for (let i = 0; i < n; i++) { const at = i * dt + MOUTH.early, m = l.mouth.find(x => at >= x[1] && at < x[2]), [O, W] = m ? SHAPES[m[0]] : at < l.mouth.at(-1)[2] ? SHAPES.rest : [0, 0]; o += (O - o) * (1 - Math.exp(-(O > o ? MOUTH.up : MOUTH.down) * dt)); w += (W - w) * (1 - Math.exp(-MOUTH.side * dt)); a[i * 2] = o; a[i * 2 + 1] = w; }
+  return l.track = a;
+}
+function mouthAt(id, t) { if (id !== TALK || !line || t < 0) return null; const a = mouthOf(line), x = Math.min(a.length / 2 - 1.001, t * MOUTH.rate), i = Math.floor(x), f = x - i, o = a[i * 2] * (1 - f) + a[i * 2 + 2] * f, w = a[i * 2 + 1] * (1 - f) + a[i * 2 + 3] * f; return {hole_open: Math.max(0, o) * MOUTH.open, hole_shrink: Math.min(.95, Math.max(0, -o) * MOUTH.shut), hole_wide: Math.max(0, w) * MOUTH.wide, hole_narrow: Math.max(0, -w) * MOUTH.narrow}; }
+const said = id => id === TALK && line ? line.id : '';
+function setLine(id) { line = LINES.get(id) || null; const c = clips.get(TALK); if (!c) return; c.base ??= c.dur; c.dur = line ? Math.ceil((line.len + PAUSE) * FPS) / FPS : c.base; c.frames = Math.round(c.dur * FPS); c.rate = Math.max(1, Math.round(c.dur / c.base)) * c.base / c.dur; if (line?.file) { sound.src = line.file; sound.load(); } }
+const sound = new Audio(); sound.preload = 'auto'; let asked = 0, mute = false;      // asked = when the sound was told to start; the picture waits for it, but never long
+const speaking = () => playing && cur === TALK && line?.file && !mute && t >= 0 && t < line.len - .06;
+function speak() {
+  if (!speaking()) { if (!sound.paused) sound.pause(); asked = 0; return; }
+  if (sound.playbackRate !== speed) sound.playbackRate = speed; if (!sound.paused || asked || sound.ended && t > line.len - .3) return;
+  const mine = asked = performance.now(), l = line; if (Math.abs(sound.currentTime - t) > .03) sound.currentTime = t;
+  sound.play().then(() => { if (asked === mine) asked = 0; }, e => { if (asked !== mine || l !== line || e.name === 'AbortError') { if (asked === mine) asked = 0; return; } asked = 0; mute = true; if (e.name !== 'NotAllowedError') toast('The sound for that line couldn’t play, so he’s only mouthing it.'); });
+}
+const holding = () => asked && performance.now() - asked < 1500;
+document.addEventListener('visibilitychange', () => { if (document.hidden) sound.pause(); });
 
 // ---------- recolouring: only the item's own colour changes, so ink lines, laces and shading stay
 const PAINT = {vivid: [1, .73], gold: [1, .871], grey: [2, .0637], white: [3, .92], wool: [4, .174], denim: [4, .209], navy: [5, .117], blot: [7, .84], wash: [6, .061], silk: [2, .0265]}, CLEAR = new THREE.DataTexture(new Uint8Array(4), 1, 1); CLEAR.needsUpdate = true;
@@ -162,7 +186,7 @@ class Character {
     for (const [slot, id] of Object.entries(look.set)) if (id) for (const m of this.worn(slot, id)) { const over = m.userData.part === 'leg' || slot === 'sock' || slot === 'shoe' ? 'shorts' : slot, h = Object.entries(slots[over]?.behind || {}).find(([k]) => look.set[k]); for (const mat of [m.material].flat()) if (mat.userData.u) mat.userData.u.uBack.value = h && look.set[over] ? h[1] : 0; }      // a lifted thigh never shows through a jacket: trousers, legs, socks and shoes count as further back together
     for (const m of this.worn('skin', look.set.skin)) for (const mat of [m.material].flat()) for (const k in layers) mat.userData.u[k].value = layers[k];      // paint that lies over the skin: tattoos, or the bare top of his head
   }
-  act(id) { return this.acts[id] ??= this.mix.clipAction(clips.get(id)?.clip || moves[id]); }
+  act(id, twin) { const c = clips.get(id)?.clip || moves[id]; return this.acts[twin ? id + '~' : id] ??= this.mix.clipAction(twin ? c.clone() : c); }      // twin: the same clip once more, to fade from one place in it to another
   grip() {      // the arm that holds the board: the first frame of idle, with the bends set in outfits.js
     if (this.armed) for (const a of this.arm) { a.b.quaternion.copy(a.q); a.b.position.copy(a.p); }
     this.armed = false; const b = this.board; this.board = null; this.pose('idle', 0); this.board = b; const e = new THREE.Euler(), r = Math.PI / 180;
@@ -197,8 +221,9 @@ class Character {
   pose(id, t, from, k = 1) {      // show clip `id` at t seconds, optionally still fading from another pose
     const d = this.quiet ? null : this.dangle, sw = d && swingOf(id, d)(t), sf = d && from && k < 1 ? swingOf(from.id, d)(from.t) : null;
     for (const a of Object.values(this.acts)) if (a.isRunning() || a.enabled) { a.setEffectiveWeight(0); }
-    if (this.board && !this.arm[0].hq) this.grip(); const g = this.seg(id, t), f = from && k < 1 ? this.seg(from.id, from.t) : null, set = (i, time, w) => { const a = this.act(i); a.enabled = true; a.paused = false; a.play(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.time = Math.min(time, a.getClip().duration - 1e-5); a.setEffectiveWeight(w); };
-    if (f && f.clip !== g.clip) set(f.clip, f.t, 1 - k); set(g.clip, g.t, f && f.clip !== g.clip ? k : 1); if (this.armed) for (const a of this.arm) { a.b.quaternion.copy(a.q); a.b.position.copy(a.p); } this.mix.update(0);
+    if (this.board && !this.arm[0].hq) this.grip(); const g = this.seg(id, t), f = from && k < 1 ? this.seg(from.id, from.t) : null, set = (i, time, w, twin) => { const a = this.act(i, twin); a.enabled = true; a.paused = false; a.play(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; const c = clips.get(i); a.time = Math.min(c?.rate ? time * c.rate % c.base : time, a.getClip().duration - 1e-5); a.setEffectiveWeight(w); };
+    const same = f && f.clip === g.clip, mix = f && (!same || Math.abs(f.t - g.t) > .05); if (mix) set(f.clip, f.t, 1 - k, same); set(g.clip, g.t, mix ? k : 1); if (this.armed) for (const a of this.arm) { a.b.quaternion.copy(a.q); a.b.position.copy(a.p); } this.mix.update(0);
+    for (const [m, x] of [[f && mouthAt(from.id, from.t), 1 - k], [mouthAt(id, t), f ? k : 1]]) if (m) for (const n in m) { const i = this.main.morphTargetDictionary[n], v = this.main.morphTargetInfluences; v[i] += (m[n] - v[i]) * x; }
     if (this.board) this.carry(g, id, f, from?.id, k); else this.armed = false;
     if (sw) this.hang(sw, sf, k);
     for (const l of Object.values(this.have)) for (const m of l) if (m.visible && m.userData.part === 'bagel' && m.morphTargetInfluences) for (let i = 0; i < m.morphTargetInfluences.length; i++) m.morphTargetInfluences[i] = this.main.morphTargetInfluences[i] ?? 0;
@@ -234,10 +259,10 @@ const SMOKE = {rate: 64, life: 1.7, rise: .29, sway: .036, thin: .007, wide: .02
   puffs: 26, blow: .8, puffLife: 1.75, reach: .50, lift: .34, spread: .10, big: .092, puffInk: .008};      // the breath out of the hole
 const HOLE = new THREE.Vector3(0, .87, .27), paths = {}, rnd = n => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
 function pathOf(id, cig) {      // where the lit end and the hole are through a clip, and when he breathes out
-  const key = [id, cig, hero.carries].join('|'); if (paths[key]) return paths[key]; const g = ghost, was = g.board; g.board = hero.board; const total = g.span(id), t0 = g.carries && !isFree(id) ? -moves.up.duration : 0, n = Math.ceil((total - t0) * 48), tips = [], holes = [], dirs = [], shrink = g.main.morphTargetDictionary.hole_shrink; let out = null, held = false;
+  const key = [id, cig, hero.carries, said(id)].join('|'); if (paths[key]) return paths[key]; const g = ghost, was = g.board; g.board = hero.board; const total = g.span(id), t0 = g.carries && !isFree(id) ? -moves.up.duration : 0, n = Math.ceil((total - t0) * 48), tips = [], holes = [], dirs = [], shrink = g.main.morphTargetDictionary.hole_shrink; let out = null, held = false;
   const tip = tipOf(cig); if (!tip) { g.board = was; return paths[key] = {none: true}; }
   const bagel = g.worn('skin', C.FILES[0].id).find(m => m.userData.part === 'bagel'), bi = bagel.geometry.attributes.skinIndex.getX(0), body = bagel.skeleton.bones[bi], hole = HOLE.clone().applyMatrix4(bagel.skeleton.boneInverses[bi]), front = HOLE.clone().add(new THREE.Vector3(0, 0, .1)).applyMatrix4(bagel.skeleton.boneInverses[bi]);
-  for (let i = 0; i <= n; i++) { const at = t0 + i / n * (total - t0); g.pose(id, at); g.root.updateMatrixWorld(true); tips.push(tip.at.clone().applyMatrix4(tip.bone.matrixWorld)); const h = hole.clone().applyMatrix4(body.matrixWorld); holes.push(h); dirs.push(front.clone().applyMatrix4(body.matrixWorld).sub(h).normalize()); const s = g.main.morphTargetInfluences[shrink] || 0; if (s > .8) held = true; else if (held && s < .5 && out === null) out = at; } g.board = was;
+  for (let i = 0; i <= n; i++) { const at = t0 + i / n * (total - t0); g.pose(id, at); g.root.updateMatrixWorld(true); tips.push(tip.at.clone().applyMatrix4(tip.bone.matrixWorld)); const h = hole.clone().applyMatrix4(body.matrixWorld); holes.push(h); dirs.push(front.clone().applyMatrix4(body.matrixWorld).sub(h).normalize()); const s = g.main.morphTargetInfluences[shrink] || 0; if (said(id)) continue; if (s > .8) held = true; else if (held && s < .5 && out === null) out = at; } g.board = was;
   const get = (a, t) => { const x = Math.min(1, Math.max(0, (t - t0) / (total - t0))) * n, i = Math.min(n - 1, Math.floor(x)); return a[i].clone().lerp(a[i + 1], x - i); };
   return paths[key] = {dur: total, loops: C.LOOPS.includes(id.replace(/^in\d+:/, '')), out, tip: t => get(tips, t), speed: t => get(tips, t + .04).distanceTo(get(tips, t - .04)) / .08, hole: t => get(holes, t), dir: t => get(dirs, t)};
 }
@@ -270,7 +295,7 @@ class Smoke {      // three stacks of flat circles: all the ink, then all the gr
 // ---------- things that dangle. A strap and ring (first piece) with two keys on it, each its own pendulum, resting against the cloth and the leg. Worked out once per action and kept, so scrubbing and stepping always show the same swing
 const SWING = {rate: 48, sub: 4, g: 9.8, drag: 2.2, rub: 4, with: [.5, .85, .82], most: [.55, .75, .85], ease: .3, gap: [.016, .021, .023], long: [1, .92, .68]}, swings = {};      // samples a second, steps per sample, m/s2, air drag, extra drag while touching, how much of his own movement they simply follow, sideways, up and forward (the rest makes them swing), the furthest each leans from straight down in radians, seconds to settle at either end; how far the ring and each key stay off the cloth; how long each acts, so the keys never swing as one
 function swingOf(id, d) {
-  const key = [id, d.id, d.on, hero.carries].join('|'); if (swings[key]) return swings[key];
+  const key = [id, d.id, d.on, hero.carries, said(id)].join('|'); if (swings[key]) return swings[key];
   const G = ghost, was = G.board, hush = G.quiet; G.board = hero.board; G.quiet = true; const V = THREE.Vector3, [ax, ay, az, L1, L2] = d.spec, total = G.span(id), lead = G.carries && !isFree(id) ? moves.up.duration : 0, loops = C.LOOPS.includes(bare(id));
   const cloth = G.worn(slots[d.slot].needs, d.on), skel = cloth[0].skeleton, bi = skel.bones.findIndex(b => b.name === 'DEF-body_skin'), inv = skel.boneInverses[bi], bone = G.bones['DEF-body_skin'], at = new V(ax, ay, az).applyMatrix4(inv), side = Math.sign(ax) || 1;
   const pts = [], tris = []; for (const m of [...cloth, ...G.worn('skin', C.FILES[0].id).filter(m => m.userData.part === 'leg')]) {      // the front of the cloth and of the leg near them. Outlines and linings use one single colour of the picture, so they are easy to leave out
@@ -341,16 +366,21 @@ function markLooks() { document.querySelectorAll('#looks .tile').forEach(b => ma
 // ---------- actions and timeline
 function drawActions() {
   const box = $('actions'); box.replaceChildren(); const g = {}; for (const c of clips.values()) (g[c.group] ??= []).push(c);
-  for (const [name, list] of Object.entries(g)) { box.append(el('h3', {textContent: name})); for (const c of list) { const b = el('button', {className: 'act'}, el('span', {textContent: c.label, title: c.label}), el('span', {textContent: c.dur.toFixed(1) + ' s'})); b.dataset.id = c.id; b.onclick = () => { queue = null; run(c.id); }; box.append(b); } }
+  for (const [name, list] of Object.entries(g)) { box.append(el('h3', {textContent: name})); for (const c of list) { const b = el('button', {className: 'act'}, el('span', {textContent: c.label, title: c.label}), el('span', {textContent: c.dur.toFixed(1) + ' s'})); b.dataset.id = c.id; b.onclick = () => { queue = null; run(c.id); }; box.append(b); if (c.id === TALK && LINES.size) box.append(lineList()); } }
   markActions();
 }
-function markActions() { document.querySelectorAll('.act').forEach(b => { mark(b, b.dataset.id === cur); b.lastChild.textContent = hero.span(b.dataset.id).toFixed(1) + ' s'; }); $('nowName').textContent = clips.get(cur).label; $('all').textContent = queue ? 'Stop' : 'Play all'; }
+function lineList() {
+  const box = el('div', {className: 'lines', id: 'lines', role: 'group'}); box.setAttribute('aria-label', 'What he says');
+  for (const [id, text] of [...[...LINES.values()].map(l => [l.id, l.text]), ['', 'No voice']]) { const b = el('button', {textContent: text}); b.dataset.line = id; b.onclick = () => { queue = null; setLine(id); write(LINE, id); run(TALK); }; box.append(b); }
+  return box;
+}
+function markActions() { if ($('lines')) { $('lines').hidden = cur !== TALK; $('lines').querySelectorAll('button').forEach(b => mark(b, b.dataset.line === (line?.id || ''))); } document.querySelectorAll('.act').forEach(b => { mark(b, b.dataset.id === cur); b.lastChild.textContent = hero.span(b.dataset.id).toFixed(1) + ' s'; }); $('nowName').textContent = clips.get(cur).label; $('all').textContent = queue ? 'Stop' : 'Play all'; }
 const still = () => { live = {since: -Infinity, wrapped: false, lead: false}; old = null; over = 0; };      // scrubbed or stepped: show the smoke this frame would have
 function entry(id) {      // where an action starts. If the board is on the ground now, he leaves it there when the next action needs his hand too, and picks it up first when it doesn't
   if (!hero.carries) return 0; const g = hero.seg(cur, t); if (hero.gripped(g)) return 0; const a = moves.down.duration, u = moves.up.duration;
   return isFree(id) ? g.mode === 'down' ? g.t : a : g.mode === 'up' ? g.t - u : -u;
 }
-function run(id, go = true) { if (go && !calm) { old = {id: cur, t: t + over, since: live.since, until: t + over, wrapped: live.wrapped, lead: live.lead}; over = 0; } else still(); const t1 = go && !calm ? entry(id) : 0; if (go && !calm) live = {since: t1, wrapped: false, lead: t1 < 0}; fadeFrom = {id: cur, t}; fade = go && !calm ? 0 : 1; cur = id; t = t1; playing = go; markActions(); film(); ui(); }
+function run(id, go = true) { if (go && !calm) { old = {id: cur, t: t + over, since: live.since, until: t + over, wrapped: live.wrapped, lead: live.lead}; over = 0; } else still(); const t1 = go && !calm ? entry(id) : 0; if (go && !calm) live = {since: t1, wrapped: false, lead: t1 < 0}; fadeFrom = {id: cur, t}; fade = go && !calm ? 0 : 1; cur = id; t = t1; playing = go; mute = false; if (!sound.paused) sound.pause(); asked = 0; speak(); markActions(); film(); ui(); }
 function ui() { $('play').textContent = playing ? 'Pause' : 'Play'; }
 function film() { const c = $('film'); const [w, h] = fit(c); if (!w) return; const n = Math.max(4, Math.min(16, Math.round(w / h / .82))); c.getContext('2d').clearRect(0, 0, w, h); stripJob = {i: 0, n, w, h, id: cur}; }
 function filmStep() {      // two poses per frame, so changing clothes never stutters
@@ -417,20 +447,21 @@ async function start() {
   if (got[0].status !== 'fulfilled') throw got[0].reason; const lost = []; base = got[0].value;
   got.forEach((r, i) => { const f = C.FILES[i]; if (r.status !== 'fulfilled') { lost.push(f.file); return; } r.value.scene.traverse(o => { if (o.isMesh) for (const m of [o.material].flat()) if (m.map) m.map.anisotropy = 8; }); addSource(f.id, f.name, r.value); for (const a of r.value.animations) if (C.CARRY.clips[a.name]) moves[C.CARRY.clips[a.name]] = a; else if (!clips.has(a.name)) addClip(a.name, a, C.ACTIONS[a.name] || nice(a.name), C.LOOPS.includes(a.name) ? 'Loops' : 'One-offs'); });
   for (const v of C.VARIANTS) if (sources[v.of]?.parts[v.slot]) { sources[v.id] = {id: v.id, name: v.name, parts: {[v.slot]: sources[v.of].parts[v.slot]}}; slots[v.slot].items.set(v.id, v.name); }
-  const order = Object.keys(C.ACTIONS), l = [...clips.values()].sort((a, b) => (a.group > b.group) - (a.group < b.group) || (order.indexOf(a.id) + 99) % 99 - (order.indexOf(b.id) + 99) % 99); clips.clear(); l.forEach(c => clips.set(c.id, c));
+  const order = Object.keys(C.ACTIONS), l = [...clips.values()].sort((a, b) => (a.group > b.group) - (a.group < b.group) || (order.indexOf(a.id) + 99) % 99 - (order.indexOf(b.id) + 99) % 99); clips.clear(); l.forEach(c => clips.set(c.id, c)); const last = read(LINE, C.LINE); setLine(last === '' || LINES.has(last) ? last : C.LINE);
   hero = new Character(); ghost = new Character(); puff = new Smoke(hero.scene); gpuff = new Smoke(ghost.scene); look = clean(read(LAST, null) || C.LOOKS[0]); $('lookName').value = look.name; booted = true; look0(35); drawLooks(); drawActions(); apply(); ui(); $('wait').hidden = true; if (lost.length) toast(`Couldn’t load ${lost.join(', ')}. ${location.protocol === 'file:' ? 'Extra files need the page to be on a web server.' : 'Check the name in outfits.js.'}`);
   new ResizeObserver(() => { fit(canvas); if (!user) look0(view.deg); else { eye.aspect = canvas.clientWidth / canvas.clientHeight; eye.updateProjectionMatrix(); } film(); }).observe($('stage'));
   const clock = new THREE.Clock();
   (function tick() {
     requestAnimationFrame(tick); const dt = Math.min(clock.getDelta(), .1);
-    if (playing) { const b = t; t += dt * speed; if (b < 0 && t >= 0) { fadeFrom = {id: cur, t: -1e-4}; fade = 0; }      // board picked up: ease into the action
+    speak(); if (playing && !holding()) { const b = t; t += dt * speed; if (speaking() && !sound.paused) { const d = sound.currentTime - t; if (Math.abs(d) > .35) sound.currentTime = t; else t += d * Math.min(1, dt * 8); }      // the voice leads, the picture follows if (b < 0 && t >= 0) { fadeFrom = {id: cur, t: -1e-4}; fade = 0; }      // board picked up: ease into the action
       if (t >= dur()) { if (queue) { if (queue.length) run(queue.shift()); else { queue = null; run('idle'); } } else if ($('loop').checked) { t %= dur(); live.since -= dur(); live.wrapped = true; live.lead = false; } else { over = 1e-6; t = dur(); playing = false; ui(); } } } else if (over) over += dt * speed;      // stopped at the end of a one-off: he holds still, the smoke drifts on
     if (old && playing) { old.t += dt * speed; if (old.t - old.until > 2) old = null; }
     fade = Math.min(1, fade + dt / FADE); hero.pose(cur, t, fade < 1 ? fadeFrom : null, fade); orbit.update();
     const [w, h] = fit(canvas); vctx.clearRect(0, 0, w, h); puff.draw([{id: cur, t: t + over, until: Infinity, ...live}, ...(old ? [old] : [])], look.set.cigarette, eye); paint(hero.scene, eye, vctx, 0, 0, w, h); if (stripJob) filmStep();
+    const words = cur === TALK && line && t >= 0 && t < line.len ? line.text : ''; if (words) $('say').textContent = words; $('say').classList.toggle('on', !!words);
     const n = frames(), at = Math.max(0, t), f = Math.min(n, Math.round(at * FPS)); $('nowFrame').textContent = innerWidth > 860 ? `frame ${f} of ${n}` : `${f}/${n}`; $('head').style.left = at / dur() * 100 + '%'; if (document.activeElement !== $('scrub') || playing) $('scrub').value = at / dur() * 1000; $('scrub').setAttribute('aria-valuetext', `Frame ${f} of ${n}`);
   })();
-  window.SB = {hero, ghost, clips, slots, sources, wear, run, bring, get look() { return look; }, get cur() { return cur; }, get t() { return t; }, puff, pathOf, swingOf, get busy() { return !!stripJob; }};
+  window.SB = {hero, ghost, clips, slots, sources, wear, run, bring, get look() { return look; }, get cur() { return cur; }, get t() { return t; }, get line() { return line; }, sound, mouthAt, puff, pathOf, swingOf, get busy() { return !!stripJob; }};
 }
 $('stage').classList.add('empty'); start().then(() => $('stage').classList.remove('empty')).catch(e => { console.error(e); $('wait').textContent = 'The Bagel Boys couldn’t load. Check your internet connection, then reload the page.'; });
 </script>

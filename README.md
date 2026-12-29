@@ -14,3 +14,7 @@ Open `index.html`, or serve the folder with `python3 -m http.server`. It needs a
 2. Add a line to `FILES` in `outfits.js`.
 
 Clothes must use the Bagel Boy skeleton and a mesh name such as `bagelboy_jacket`. A new name makes its own slot. Every animation in the file joins the action list. To try a file without adding it, drop it onto the page.
+
+## Lines for Talk
+
+`lines.js` lists what he can say and which mouth shape he makes when. The recordings are in `assets/voice/`.
