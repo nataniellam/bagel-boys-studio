@@ -22,9 +22,13 @@ Each boy has two rows: what he does, and what he says. Choosing an action adds i
 
 The scene is remembered in the browser. Imported actions last until the page closes.
 
+## Smoking
+
+The smoking action lasts until the smoke he breathes out is gone. The clip in the model is 4 seconds; the page adds the rest (`linger` in `index.html`) from the smoke's own settings, so changing the smoke changes the length too.
+
 ## Save a video
 
-**Save video** turns the whole timeline into a 1080p MP4 at 24 frames a second, landscape, vertical or square, with the voices and, if wanted, the speech bubbles. It is made in the browser and nothing is uploaded. It needs an up-to-date browser; one that can't add sound says so.
+**Save video** turns the whole timeline into an MP4 at 24 frames a second, in 1080p, 1440p (the default) or 2160p, landscape, vertical or square, with the voices and, if wanted, the speech bubbles. It is made in the browser and nothing is uploaded. It needs an up-to-date browser; one that can't add sound says so.
 
 After changing a recording in `assets/voice/`, rebuild `assets/voice-inline.js` as well. It holds the same files for when the page is opened by double click.
 
