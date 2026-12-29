@@ -8,14 +8,14 @@
 <link rel="icon" href="assets/icon.png" type="image/png">
 <link rel="preconnect" href="https://api.fontshare.com"><link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
 <link href="https://api.fontshare.com/v2/css?f[]=chillax@400,500,600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="studio.css?v=f0adcf04">
+<link rel="stylesheet" href="studio.css?v=b481df84">
 <script src="outfits.js?v=82428901"></script>
 <script src="lines.js?v=531cddce"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
 <body class="nobody">
 <header class="bar">
-  <div class="lead"><h1><img src="assets/icon.png" alt="" width="28" height="28"><span><span class="wide-only">Bagel Boys </span>Studio</span></h1><button class="btn" id="projBtn">Projects</button></div>
+  <div class="lead"><h1><img src="assets/icon.png" alt="" width="28" height="28"><span><span class="wide-only">Bagel Boys </span>Studio</span></h1><nav class="seg pages" aria-label="Pages"><a href="index.html" class="on" aria-current="page">Video</a><a href="posters.html">Posters</a></nav><button class="btn" id="projBtn">Projects</button></div>
   <label class="name"><span class="sr">Project name</span><input id="projName" maxlength="40" placeholder="Untitled project" autocomplete="off" spellcheck="false"></label>
   <div class="do"><button class="btn" id="import">Import GLB</button><button class="btn" id="shot" aria-label="Save picture"><span class="long">Save picture</span><span class="short">Picture</span></button><button class="btn" id="film" aria-label="Save video"><span class="long">Save video</span><span class="short">Video</span></button><button class="btn main" id="keepProj"><span class="long">Save project</span><span class="short">Save</span></button></div>
   <input type="file" id="file" accept=".glb" hidden>
@@ -244,8 +244,9 @@ class Character {
   }
   pose(id, t, from, k = 1, lips = null) {      // show clip `id` at t seconds, optionally still fading from another pose
     const d = this.quiet ? null : this.dangle, sw = d && swingOf(id, d)(t), sf = d && from && k < 1 ? swingOf(from.id, d)(from.t) : null;
+    if (this.board && !this.arm[0].hq) this.grip();      // first of all: it poses him itself, and that must be cleared away with the rest
     for (const a of Object.values(this.acts)) if (a.isRunning() || a.enabled) { a.setEffectiveWeight(0); }
-    if (this.board && !this.arm[0].hq) this.grip(); const g = this.seg(id, t), f = from && k < 1 ? this.seg(from.id, from.t) : null, set = (i, time, w, twin) => { const a = this.act(i, twin); a.enabled = true; a.paused = false; a.play(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; const c = clips.get(i); a.time = Math.min(c?.rate ? time * c.rate % c.base : time, a.getClip().duration - 1e-5); a.setEffectiveWeight(w); };
+    const g = this.seg(id, t), f = from && k < 1 ? this.seg(from.id, from.t) : null, set = (i, time, w, twin) => { const a = this.act(i, twin); a.enabled = true; a.paused = false; a.play(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; const c = clips.get(i); a.time = Math.min(c?.rate ? time * c.rate % c.base : time, a.getClip().duration - 1e-5); a.setEffectiveWeight(w); };
     const same = f && f.clip === g.clip, mix = f && (!same || Math.abs(f.t - g.t) > .05); if (mix) set(f.clip, f.t, 1 - k, same); set(g.clip, g.t, mix ? k : 1); if (this.armed) for (const a of this.arm) { a.b.quaternion.copy(a.q); a.b.position.copy(a.p); } this.mix.update(0);
     if (lips) for (const n in lips.m) { const i = this.main.morphTargetDictionary[n], v = this.main.morphTargetInfluences; v[i] += (lips.m[n] - v[i]) * lips.x; }      // what he says shapes the hole, whatever his body does
     if (this.board) this.carry(g, id, f, from?.id, k); else this.armed = false;
@@ -422,6 +423,16 @@ function thumb(c, l, only) {      // `only` = show just that slot's item, close 
   const mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()); frame(ghost.cam, c.width / c.height, mid, size.y * 1.12, slots[only].turn?.[l.set[only]] ?? (ink ? 215 : only === 'cap' ? 55 : 35), Math.hypot(size.x, size.z) * .98); paint(ghost.scene, ghost.cam, ctx, 0, 0, c.width, c.height);
 }
 
+// ---------- keeping things: a small store in this browser, and the questions both pages ask with the same three dialogs
+const shelf = f => new Promise((ok, no) => { const q = indexedDB.open('bagelboys', 1); q.onupgradeneeded = () => q.result.createObjectStore('files'); q.onerror = () => no(q.error); q.onsuccess = () => { const d = q.result, x = d.transaction('files', 'readwrite'), g = f(x.objectStore('files')); x.oncomplete = () => { ok(g.result); d.close(); }; x.onerror = () => no(x.error); }; });
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const answer = d => new Promise(ok => { d.returnValue = ''; d.addEventListener('close', () => ok(d.returnValue), {once: true}); d.showModal(); });
+function sure(title, note, yes, no) { $('h-sure').textContent = title; $('sureNote').textContent = note; $('sureYes').textContent = yes; $('sureNo').hidden = !no; $('sureNo').textContent = no || ''; return answer($('sure')); }
+async function nameIt(title, value, yes) { $('h-naming').textContent = title; $('namingIn').value = value; $('namingYes').textContent = yes; const p = answer($('naming')); $('namingIn').select(); return await p === 'yes' ? $('namingIn').value.trim() || 'Untitled project' : null; }
+const freeName = (name, list, id) => { const has = n => list.some(p => p.id !== id && p.name.toLowerCase() === n.toLowerCase()); if (!has(name)) return name; let n = 2; while (has(`${name} ${n}`)) n++; return `${name} ${n}`; };
+const day = t => { const d = new Date(t), n = new Date(), hm = d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}); return d.toDateString() === n.toDateString() ? `Today, ${hm}` : d.toLocaleDateString([], {day: 'numeric', month: 'short', year: 'numeric'}); };
+const asURL = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
+
 // ---------- outfit panel
 function drawSlots() {
   const box = $('slots'), focus = document.activeElement?.dataset?.k; box.replaceChildren();
@@ -592,7 +603,6 @@ let down = null; canvas.addEventListener('pointerdown', e => { down = [e.clientX
 
 // ---------- background: a colour, or a picture of your own. The picture never leaves this browser
 const BACK = 'bagelboys-back', back = {color: BACKS.Sage, pic: false, ...read(BACK, {})}, pic = {img: null, url: ''};
-const shelf = f => new Promise((ok, no) => { const q = indexedDB.open('bagelboys', 1); q.onupgradeneeded = () => q.result.createObjectStore('files'); q.onerror = () => no(q.error); q.onsuccess = () => { const d = q.result, x = d.transaction('files', 'readwrite'), g = f(x.objectStore('files')); x.oncomplete = () => { ok(g.result); d.close(); }; x.onerror = () => no(x.error); }; });
 function setBack(c = {}) {
   if (Object.keys(c).length && !('set' in c)) back.set = null; Object.assign(back, c); if (!SETS[back.set]) back.set = null; if (!pic.img) back.pic = false; write(BACK, back); const st = $('stage').style; st.backgroundColor = back.color; st.backgroundImage = back.pic ? `url("${pic.url}")` : 'none'; const own = !Object.values(BACKS).includes(back.color), lab = $('anyBack').parentNode;
   document.querySelectorAll('#backs button').forEach(b => mark(b, !back.set && !back.pic && b.dataset.c === back.color)); lab.classList.toggle('on', own && !back.pic); lab.style.background = own ? back.color : ''; lab.firstChild.textContent = own ? '' : '+'; $('anyBack').value = back.color;
@@ -611,7 +621,7 @@ $('noPic').onclick = () => { if (pic.url) URL.revokeObjectURL(pic.url); pic.img 
 const openBack = on => { $('back').hidden = !on; $('backBtn').setAttribute('aria-expanded', on); }; $('backBtn').onclick = () => openBack($('back').hidden); addEventListener('pointerdown', e => { if (!$('back').hidden && !e.target.closest('#back, #backBtn')) openBack(false); }); addEventListener('keydown', e => { if (e.key === 'Escape' && !$('back').hidden) { openBack(false); $('backBtn').focus(); } });
 
 // ---------- importing
-let pending; const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+let pending;
 async function bring(file) {
   if (!booted) return; if (/^image\//.test(file?.type)) return setPicture(file); if (/\.json$/i.test(file?.name)) return openFile(file); if (sel < 0) { toast('Select a Bagel Boy first, then import.'); return; } if (!file || !/\.glb$/i.test(file.name)) { toast('Choose a .glb file exported from Blender.'); return; }
   let g; try { g = await loader.parseAsync(await file.arrayBuffer(), ''); } catch (e) { console.warn(e); toast(`${file.name} couldn’t be read. Export it from Blender as a GLB and try again.`); return; }
@@ -723,7 +733,7 @@ $('reel').querySelector('form').onsubmit = async e => {
 addEventListener('keydown', e => { if (!booted || document.querySelector('dialog[open]')) return; const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range'; if (typing) return; if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); $('undo').click(); return; } if (e.target.tagName === 'BUTTON') return; if (e.key === ' ') { e.preventDefault(); $('play').click(); } if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); if ((e.key === 'Delete' || e.key === 'Backspace') && picked) { e.preventDefault(); remove(); } if (e.key === 'Escape') pick(null); });
 
 // ---------- projects: everything on the stage under one name. Both outfits, the timeline, where they stand, the background and the camera. Kept in this browser; a file carries one to another computer
-const KIND = 'bagelboys-project', newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6), flat = o => Object.fromEntries(Object.entries(o || {}).filter(e => e[1]).sort((a, b) => a[0] < b[0] ? -1 : 1)), near = v => Math.round(v * 1000) / 1000;
+const KIND = 'bagelboys-project', flat = o => Object.fromEntries(Object.entries(o || {}).filter(e => e[1]).sort((a, b) => a[0] < b[0] ? -1 : 1)), near = v => Math.round(v * 1000) / 1000;
 let proj = {id: null, name: '', was: '', sig: null, ...read(PROJ, {})}, stirT;
 const picked2 = p => ({color: p.color, set: p.set || null, pic: p.pic ? p.pid || 1 : 0});
 const setup = () => ({looks: BOYS.map((b, i) => as(i, () => copy(look))), scene: {acts: scene.acts.map(l => l.map(({k, ...b}) => ({...b}))), says: scene.says.map(l => l.map(({k, ...b}) => ({...b}))), place: scene.place.map(p => ({...p})), cam: scene.cam.map(({k, ...b}) => ({...b}))}, back: {color: back.color, set: back.set || null, pic: back.pic, pid: back.pid || 1}});
@@ -734,11 +744,7 @@ function drawProject() {
   if (!booted) return; const d = dirty(), b = $('keepProj'), done = !!proj.id && !d; if (document.activeElement !== $('projName')) $('projName').value = proj.name; b.classList.toggle('main', !done); b.querySelector('.long').textContent = done ? 'Saved' : 'Save project'; b.querySelector('.short').textContent = done ? 'Saved' : 'Save'; b.setAttribute('aria-label', done ? 'Project saved' : 'Save project'); }
 const stay = () => { write(PROJ, proj); drawProject(); };
 stir = () => { clearTimeout(stirT); stirT = setTimeout(drawProject, 120); };
-const answer = d => new Promise(ok => { d.returnValue = ''; d.addEventListener('close', () => ok(d.returnValue), {once: true}); d.showModal(); });
-function sure(title, note, yes, no) { $('h-sure').textContent = title; $('sureNote').textContent = note; $('sureYes').textContent = yes; $('sureNo').hidden = !no; $('sureNo').textContent = no || ''; return answer($('sure')); }
-async function nameIt(title, value, yes) { $('h-naming').textContent = title; $('namingIn').value = value; $('namingYes').textContent = yes; const p = answer($('naming')); $('namingIn').select(); return await p === 'yes' ? $('namingIn').value.trim() || 'Untitled project' : null; }
 const allProjects = async () => (await shelf(s => s.getAll(IDBKeyRange.bound('p:', 'p:\uffff')))).sort((a, b) => b.at - a.at), putProject = p => shelf(s => s.put(p, 'p:' + p.id));
-const freeName = (name, list, id) => { const has = n => list.some(p => p.id !== id && p.name.toLowerCase() === n.toLowerCase()); if (!has(name)) return name; let n = 2; while (has(`${name} ${n}`)) n++; return `${name} ${n}`; };
 const NOKEEP = 'This browser won’t let the studio save projects. Private windows often block it.';
 const borrowed = s => s.looks.some(l => Object.values(l.set).some(x => /^in\d/.test(x || ''))) || s.scene.acts.flat().some(b => /^in\d/.test(b.id));
 async function saveProject(ask = !proj.id && !proj.name.trim()) {      // true = saved
@@ -755,10 +761,10 @@ async function stageIt(p) {      // put a whole setup on the stage. Returns whet
   if (p.back.pic && p.picture) try { await hang(p.picture); shelf(s => s.put(p.picture, 'back')).catch(() => {}); } catch {}
   hush(); pick(null); if (away) { away = false; } select(-1); BOYS.forEach((b, i) => as(i, () => { look = clean(p.looks[i] || {}); look.set.skin = b.id; apply(); jump = null; })); load(p.scene); past.length = 0; T = 0; wrapped = false; changed();
   setBack({color: p.back.color, set: p.back.set || null, pic: !!(p.back.pic && p.picture), pid: p.back.pid || 1}); view.deg = p.cam?.deg || 0; user = false; setGuide(p.guide); show(p.duo !== false); air(true); markView(view.deg);
-  if (p.cam?.user) { user = true; orbit.target.fromArray(p.cam.to); eye.position.fromArray(p.cam.eye); glass = p.cam.lens || 0; aim(); orbit.update(); } BOYS.forEach((b, i) => drawWho(i)); return lost;
+  if (p.cam?.user) { orbit.enableDamping = false; orbit.update(); orbit.enableDamping = !calm; user = true; orbit.target.fromArray(p.cam.to); eye.position.fromArray(p.cam.eye); glass = p.cam.lens || 0; aim(); orbit.update(); }      // the first update uses up any glide left from the last drag, or it would push the camera off
+  BOYS.forEach((b, i) => drawWho(i)); return lost;
 }
 async function openProject(p, quiet) { const lost = await stageIt(p); proj = {id: p.id, name: p.name, was: p.name, sig: sigOf(setup())}; $('projName').value = p.name; stay(); if (!quiet) toast(lost ? `Opened “${p.name}”. Something it used was imported and isn’t here any more.` : `Opened “${p.name}”.`); }
-const day = t => { const d = new Date(t), n = new Date(), hm = d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}); return d.toDateString() === n.toDateString() ? `Today, ${hm}` : d.toLocaleDateString([], {day: 'numeric', month: 'short', year: 'numeric'}); };
 async function drawProjects(focus) {
   let list; try { list = await allProjects(); } catch { toast(NOKEEP); return false; } const box = $('projList'); box.replaceChildren(); $('noProj').hidden = list.length > 0;
   for (const p of list) {
@@ -771,7 +777,6 @@ async function drawProjects(focus) {
   }
   if (focus) (box.querySelector(`[data-id="${focus}"] .open`) || box.querySelector('.open') || $('newProj')).focus(); return true;
 }
-const asURL = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
 async function exportProject(p) {
   const {id, at, thumb, picture, ...rest} = p, a = el('a', {href: URL.createObjectURL(new Blob([JSON.stringify({kind: KIND, version: 1, ...rest, picture: picture ? await asURL(picture) : null})], {type: 'application/json'})), download: (p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project') + '.bagelboys.json'}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9e3); toast(borrowed(p) ? 'Exported. Imported outfits and actions aren’t in the file.' : `Exported “${p.name}”.`); }
 function readProject(j) {      // a file could hold anything, so only what is understood is taken over
@@ -791,14 +796,21 @@ $('projName').oninput = e => { proj.name = e.target.value; stay(); }; $('projNam
 let saving = false; const keepIt = async () => { if (saving) return; saving = true; try { await saveProject(); } finally { saving = false; } }; $('keepProj').onclick = keepIt;
 addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); if (booted && !document.querySelector('dialog[open]')) keepIt(); } });
 
-// ---------- go
-async function start() {
+// ---------- loading: every file in outfits.js, sorted into slots, items and actions. Gives back the files that couldn't be loaded
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+async function loadBoys() {
   if (location.protocol === 'file:') await new Promise((ok, no) => { const s = el('script', {src: 'assets/models-inline.js', onload: ok, onerror: no}); document.head.append(s); });      // opened by double click: browsers block fetch, so the two boys come from a script
   const inline = window.BOYS ? {one: window.BOYS[1], two: window.BOYS[2], ...window.BOYS} : {}, got = await Promise.allSettled(C.FILES.map(f => loader.loadAsync(inline[f.id] || f.file)));
   if (got[0].status !== 'fulfilled') throw got[0].reason; const lost = []; base = got[0].value;
   got.forEach((r, i) => { const f = C.FILES[i]; if (r.status !== 'fulfilled') { lost.push(f.file); return; } r.value.scene.traverse(o => { if (o.isMesh) for (const m of [o.material].flat()) if (m.map) m.map.anisotropy = 8; }); addSource(f.id, f.name, r.value); for (const a of r.value.animations) if (C.CARRY.clips[a.name]) moves[C.CARRY.clips[a.name]] = a; else if (!clips.has(a.name)) addClip(a.name, a, C.ACTIONS[a.name] || nice(a.name), C.LOOPS.includes(a.name) ? 'Loops' : 'One-offs'); });
   for (const v of C.VARIANTS) if (sources[v.of]?.parts[v.slot]) { sources[v.id] = {id: v.id, name: v.name, parts: {[v.slot]: sources[v.of].parts[v.slot]}}; slots[v.slot].items.set(v.id, v.name); }
-  const order = Object.keys(C.ACTIONS), l = [...clips.values()].sort((a, b) => (a.group > b.group) - (a.group < b.group) || (order.indexOf(a.id) + 99) % 99 - (order.indexOf(b.id) + 99) % 99); clips.clear(); l.forEach(c => clips.set(c.id, c)); clips.forEach(linger); addLines(); if (calm) playing = false;
+  const order = Object.keys(C.ACTIONS), l = [...clips.values()].sort((a, b) => (a.group > b.group) - (a.group < b.group) || (order.indexOf(a.id) + 99) % 99 - (order.indexOf(b.id) + 99) % 99); clips.clear(); l.forEach(c => clips.set(c.id, c)); clips.forEach(linger); addLines();
+  return lost;
+}
+
+// ---------- go
+async function start() {
+  const lost = await loadBoys(); if (calm) playing = false;
   ghost = new Character(); gpuff = new Smoke(ghost.scene); const before = read(LAST, null);
   BOYS.forEach((b, i) => { me = i; hero = new Character(); puff = new Smoke(hero.scene); look = null; sound = voice(); look = clean(read(LAST + '-' + b.id, null) || (before?.set?.skin === b.id ? before : null) || C.LOOKS.find(l => l.name === b.name) || C.LOOKS[0]); look.set.skin = b.id; hero.dress(look); b.s = stow(); });
   load(read(SCENE, null)); booted = true; setGuide(guide); look0(0); drawActions(); sel = 0; select(-1); show(true); changed(); ui(); $('wait').hidden = true; shelf(s => s.get('back')).then(b => b && hang(b)).catch(() => {}).then(() => setBack()); $('projName').value = proj.name; if (lost.length) toast(`Couldn’t load ${lost.join(', ')}. ${location.protocol === 'file:' ? 'Extra files need the page to be on a web server.' : 'Check the name in outfits.js.'}`);

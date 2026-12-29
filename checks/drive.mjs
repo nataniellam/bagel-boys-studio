@@ -1,0 +1,9 @@
+import {spawn} from 'node:child_process'; import {writeFileSync,mkdtempSync} from 'node:fs';
+const [,,url,port,shot,w="1440",h="900",mob="0",steps]=process.argv, S=process.env.S;
+const c=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-port='+port,'--user-data-dir='+mkdtempSync(S+'/c'),'--no-first-run','--mute-audio',...(process.env.REAL?[]:['--autoplay-policy=no-user-gesture-required']),'about:blank'],{stdio:'ignore'});
+const Z=ms=>new Promise(r=>setTimeout(r,ms)); let t; for(let i=0;i<40&&!t;i++){await Z(250); try{t=(await(await fetch(`http://127.0.0.1:${port}/json`)).json()).find(x=>x.type==='page')}catch{}}
+const ws=new WebSocket(t.webSocketDebuggerUrl); await new Promise(r=>ws.onopen=r); let id=0; const P={},log=[]; ws.onmessage=e=>{const m=JSON.parse(e.data); if(m.id)P[m.id](m); else if(m.method==='Runtime.consoleAPICalled')log.push(m.params.args.map(a=>a.value||a.description).join(' ')); else if(m.method==='Runtime.exceptionThrown')log.push('EXC '+m.params.exceptionDetails.text)};
+const X=(method,params={})=>new Promise(r=>{P[++id]=r;ws.send(JSON.stringify({id,method,params}))}), J=async s=>(await X('Runtime.evaluate',{expression:s,awaitPromise:true,returnByValue:true})).result.result.value;
+await X('Runtime.enable'); await X('Page.enable'); await X('Emulation.setDeviceMetricsOverride',{width:+w,height:+h,deviceScaleFactor:1.5,mobile:mob==='1'}); await X('Page.navigate',{url}); await Z(5500);
+const pic=async n=>writeFileSync(`${S}/${shot}-${n}.png`,Buffer.from((await X('Page.captureScreenshot',{format:'png'})).result.data,'base64'));
+const {default:run}=await import(steps); try{ await run({X,J,Z,pic,S}) }catch(e){console.log('ERR',e.message)} console.log(shot,'console:',log.slice(0,6)); c.kill(); process.exit();

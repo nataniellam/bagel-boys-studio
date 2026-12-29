@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bagel Boys Studio</title>
+<meta name="description" content="Dress the Bagel Boys, recolour their clothes and test their actions frame by frame.">
+<link rel="icon" href="assets/icon.png" type="image/png">
+<link rel="preconnect" href="https://api.fontshare.com"><link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=chillax@400,500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="studio.css?v=f0adcf04">
+<script src="outfits.js?v=82428901"></script>
+<script src="lines.js?v=531cddce"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body class="nobody">
+<header class="bar">
+  <div class="lead"><h1><img src="assets/icon.png" alt="" width="28" height="28"><span><span class="wide-only">Bagel Boys </span>Studio</span></h1><nav class="seg pages" aria-label="Pages"><a href="index.html" class="on" aria-current="page">Video</a><a href="posters.html">Posters</a></nav><button class="btn" id="projBtn">Projects</button></div>
+  <label class="name"><span class="sr">Project name</span><input id="projName" maxlength="40" placeholder="Untitled project" autocomplete="off" spellcheck="false"></label>
+  <div class="do"><button class="btn" id="import">Import GLB</button><button class="btn" id="shot" aria-label="Save picture"><span class="long">Save picture</span><span class="short">Picture</span></button><button class="btn" id="film" aria-label="Save video"><span class="long">Save video</span><span class="short">Video</span></button><button class="btn main" id="keepProj"><span class="long">Save project</span><span class="short">Save</span></button></div>
+  <input type="file" id="file" accept=".glb" hidden>
+</header>
+<main>
+  <section class="panel left" id="outfit" aria-labelledby="h-outfit">
+    <h2 id="h-outfit">Outfit</h2>
+    <div class="who"><p>Who do you want to dress?</p><div role="group" aria-label="Bagel Boy"></div></div>
+    <div class="scroll"><div class="slot"><h3>Looks</h3><div class="tiles" id="looks"></div><div class="keep"><label><span class="sr">Look name</span><input id="lookName" maxlength="40" autocomplete="off" spellcheck="false"></label><button class="btn" id="save">Save look</button></div></div><div id="slots"></div></div>
+  </section>
+  <section class="mid" aria-label="Stage and timeline">
+    <div class="stage" id="stage">
+      <canvas id="view" aria-label="The Bagel Boys. Click one to select him, drag to move the camera, scroll to zoom."></canvas>
+      <div id="frame" hidden></div><p class="wait" id="wait">Loading the Bagel Boys</p>
+      <div class="views seg" role="group" aria-label="Camera"><button data-view="0">Front</button><button data-view="35" aria-label="Three-quarter"><span class="long">Three-quarter</span><span class="short">¾</span></button><button data-view="90">Side</button><button data-view="180">Back</button></div>
+      <div class="under"><button class="btn" id="home" hidden>Reset positions</button><button class="btn" id="air" hidden>Back to shots</button></div>
+      <div class="stagebar"><select class="btn" id="guide" aria-label="Video frame"><option value="">No frame</option><option value="wide">Landscape</option><option value="tall">Vertical</option><option value="square">Square</option></select><div class="seg" role="group" aria-label="Show"><button data-show="both">Both</button><button data-show="one">One</button></div><button class="btn" id="backBtn" aria-label="Background" aria-expanded="false" aria-controls="back"><i id="dot"></i><span class="long">Background</span></button></div>
+      <div class="back" id="back" role="group" aria-label="Background" hidden><h3>Colour</h3><div class="sw" id="backs"><label title="Any colour"><b>+</b><input type="color" id="anyBack" aria-label="Background: any colour"></label></div><h3>Scene</h3><div class="pics" id="sets"></div><h3>Picture</h3><div class="pics"><button id="usePic" class="pic" aria-label="Use your picture" hidden></button><button class="btn" id="addPic">Upload picture</button><button class="txt" id="noPic" hidden>Remove</button></div><p>It stays in this browser and isn’t sent anywhere.</p><input type="file" id="picture" accept="image/*" hidden></div>
+    </div>
+    <div class="time" id="time">
+      <div class="play"><button class="btn main" id="play">Pause</button><button class="btn step" id="prev" aria-label="Back one frame">‹</button><button class="btn step" id="nextf" aria-label="Forward one frame">›</button>
+        <p class="now"><strong id="nowTime"></strong> <span id="nowFrame"></span></p>
+        <button class="btn" id="undo">Undo</button><button class="btn" id="clear">Clear</button>
+        <select id="speed" class="btn" aria-label="Speed"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option></select>
+        <label class="tog"><input type="checkbox" id="loop" checked><span>Loop</span></label></div>
+      <div class="tl"><div class="rows"><button data-row="0">Bagel Boy</button><button data-row="1">Bagel Boy 2</button><button id="camRow" aria-pressed="false">Camera</button></div>
+        <div class="area" id="area"><div id="lanes"><div class="ruler"><div id="ticks" aria-hidden="true"></div><input type="range" id="scrub" min="0" max="1000" step="1" value="0" aria-label="Time"></div><div class="pair"><div class="lane acts" data-kind="acts" data-boy="0"></div><div class="lane says" data-kind="says" data-boy="0"></div></div><div class="pair"><div class="lane acts" data-kind="acts" data-boy="1"></div><div class="lane says" data-kind="says" data-boy="1"></div></div><div class="pair one"><div class="lane cam" data-kind="cam" data-boy="2"></div></div><i id="ends"></i><i id="head"></i></div></div></div>
+      <div class="pop" id="pop" role="group" aria-label="Selected block"></div>
+    </div>
+  </section>
+  <section class="panel right" id="moves" aria-labelledby="h-moves">
+    <h2 id="h-moves">Actions</h2>
+    <div class="who"><p>Who do you want to move?</p><div role="group" aria-label="Bagel Boy"></div><button id="camWho" aria-pressed="false">Camera</button></div><div id="shotList"></div>
+    <div class="scroll"><div id="actions"></div><button class="btn wide" id="import2">Import actions</button></div>
+  </section>
+  <div class="tabs seg" role="group" aria-label="Panel"><button data-tab="outfit" class="on" aria-pressed="true">Outfit</button><button data-tab="moves" aria-pressed="false">Actions</button></div>
+</main>
+<dialog id="found" aria-labelledby="h-found"><form method="dialog"><h2 id="h-found"></h2><div id="foundList"></div><p class="note" id="foundNote">These stay until you close the page. To keep them, put the file in the assets folder and add it to outfits.js.</p><div class="do"><button class="btn" value="no">Cancel</button><button class="btn main" value="yes" id="foundAdd">Add to studio</button></div></form></dialog>
+<dialog id="snap" aria-labelledby="h-snap"><form method="dialog"><h2 id="h-snap">Save picture</h2><p class="note">Keep the background, or save just the Bagel Boys to place on something else.</p><div class="do"><button class="btn" value="clear">Transparent</button><button class="btn main" value="back">With background</button></div></form></dialog>
+<dialog id="reel" aria-labelledby="h-reel"><form method="dialog"><h2 id="h-reel">Save video</h2><p class="note" id="filmNote"></p>
+<div id="reelSet"><fieldset class="shapes"><legend class="sr">Shape</legend><label><input type="radio" name="shape" value="wide" checked><i style="width:44px;height:25px"></i>Landscape</label><label><input type="radio" name="shape" value="tall"><i style="width:25px;height:44px"></i>Vertical</label><label><input type="radio" name="shape" value="square"><i style="width:34px;height:34px"></i>Square</label></fieldset><fieldset class="quality"><legend>Quality</legend><div class="seg"><label><input type="radio" name="quality" value="1080"><span>1080p</span></label><label><input type="radio" name="quality" value="1440" checked><span>1440p</span></label><label><input type="radio" name="quality" value="2160"><span>2160p</span></label></div></fieldset><label class="tick"><input type="checkbox" id="filmWords" checked>Show speech bubbles</label></div>
+<div id="reelRun" hidden><progress id="reelBar" aria-label="Making the video"></progress><p id="reelSay"></p></div>
+<div class="do"><button type="button" class="btn" id="reelNo">Cancel</button><button class="btn main" id="reelGo">Save video</button></div></form></dialog>
+<dialog id="projects" aria-labelledby="h-projects"><div class="ph"><h2 id="h-projects">Projects</h2><button class="btn" id="openProj">Open file</button><button class="btn main" id="newProj">New project</button></div><p class="note" id="noProj">No saved projects yet. Set up the Bagel Boys, then choose Save project.</p><ul id="projList"></ul><p class="note">Projects stay in this browser. Export one to back it up or open it on another computer.</p><div class="do"><button class="btn" id="projClose">Close</button></div><input type="file" id="projFile" accept=".json,application/json" hidden></dialog>
+<dialog id="naming" aria-labelledby="h-naming"><form method="dialog"><h2 id="h-naming"></h2><input id="namingIn" maxlength="40" placeholder="Untitled project" autocomplete="off" aria-labelledby="h-naming"><div class="do"><button type="button" class="btn" onclick="this.closest('dialog').close('')">Cancel</button><button class="btn main" value="yes" id="namingYes"></button></div></form></dialog>
+<dialog id="sure" aria-labelledby="h-sure"><form method="dialog"><h2 id="h-sure"></h2><p class="note" id="sureNote"></p><div class="do"><button type="button" class="btn" onclick="this.closest('dialog').close('')">Cancel</button><button class="btn" value="no" id="sureNo"></button><button class="btn main" value="yes" id="sureYes" autofocus></button></div></form></dialog>
+<p id="toast" role="status"></p>
+<script type="module">
+/* CODE */
+</script>
+</body>
+</html>

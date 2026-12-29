@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Posters | Bagel Boys Studio</title>
+<meta name="description" content="Make posters and Instagram posts with the Bagel Boys.">
+<link rel="icon" href="assets/icon.png" type="image/png">
+<link rel="preconnect" href="https://api.fontshare.com"><link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Anton&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://api.fontshare.com/v2/css?f[]=chillax@400,500,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="studio.css?v=f0adcf04">
+<link rel="stylesheet" href="posters.css">
+<script src="outfits.js?v=82428901"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body class="posters">
+<header class="bar">
+  <div class="lead"><h1><img src="assets/icon.png" alt="" width="28" height="28"><span><span class="wide-only">Bagel Boys </span>Studio</span></h1><nav class="seg pages" aria-label="Pages"><a href="index.html">Video</a><a href="posters.html" class="on" aria-current="page">Posters</a></nav><button class="btn" id="listBtn">My posters</button></div>
+  <label class="name"><span class="sr">Poster name</span><input id="name" maxlength="40" placeholder="Untitled poster" autocomplete="off" spellcheck="false"></label>
+  <div class="do"><button class="btn" id="undo" aria-label="Undo">Undo</button><button class="btn" id="redo" aria-label="Redo">Redo</button><button class="btn" id="save">Save</button><button class="btn main" id="export">Export</button></div>
+</header>
+<main>
+  <nav class="seg tabs" aria-label="Panels"><button data-tab="add" class="on">Add</button><button data-tab="edit">Edit</button></nav>
+  <section class="panel left show" id="add" aria-label="Templates and things to add"><div class="scroll">
+    <h2>Templates</h2><div class="tiles two" id="templates"></div>
+    <h2>Add</h2><div class="adds"><button class="btn" id="addText">Text</button><button class="btn" id="addBoy">Bagel Boy</button><button class="btn" id="addPic">Picture</button><button class="btn" id="addMark">Wordmark</button></div><input type="file" id="picFile" accept="image/*" hidden><input type="file" id="fontFile" accept=".ttf,.otf,.woff,.woff2" hidden>
+    <h2 id="onThis">On this poster</h2><p class="hint">Top of the list is in front.</p><ol id="layers"></ol>
+  </div></section>
+  <div class="mid"><section class="stage empty" id="stage" aria-label="Poster"><canvas id="view"></canvas><p class="wait" id="wait">Waking up the Bagel Boys</p></section>
+    <div class="sizebar"><div class="seg" id="sizes" role="group" aria-label="Size"></div><ol id="slides" aria-label="Slides"></ol><button class="btn" id="addSlide">Add slide</button></div></div>
+  <section class="panel" id="edit" aria-label="Edit"><div class="scroll" id="panel"></div></section>
+</main>
+<dialog id="out" aria-labelledby="h-out"><form method="dialog"><h2 id="h-out">Export poster</h2><div id="outSizes" role="group" aria-label="Sizes"></div><label class="tog" id="outAllRow"><span id="outAllText"></span><input type="checkbox" role="switch" id="outAll"></label><p class="note" id="outNote" role="status"></p><div class="do"><button type="button" class="btn" onclick="this.closest('dialog').close('')">Cancel</button><button class="btn" value="jpg">JPG</button><button class="btn main" value="png" autofocus>PNG</button></div></form></dialog>
+<dialog id="slideDlg" aria-labelledby="h-slide"><form method="dialog"><h2 id="h-slide">Add a slide</h2><div id="slideTiles" class="tiles"></div><div class="do"><button type="button" class="btn" onclick="this.closest('dialog').close('')">Cancel</button></div></form></dialog>
+<dialog id="projects" aria-labelledby="h-projects"><div class="ph"><h2 id="h-projects">My posters</h2><button class="btn" id="openFile">Open file</button></div><p class="note" id="noProj">No saved posters yet. Choose Save to keep the one you’re working on.</p><ul id="projList"></ul><p class="note">Posters stay in this browser. Export the file to back one up or open it on another computer.</p><div class="do"><button class="btn" id="projClose">Close</button></div><input type="file" id="file" accept=".json,application/json" hidden></dialog>
+<dialog id="naming" aria-labelledby="h-naming"><form method="dialog"><h2 id="h-naming"></h2><input id="namingIn" maxlength="40" placeholder="Untitled poster" autocomplete="off" aria-labelledby="h-naming"><div class="do"><button type="button" class="btn" onclick="this.closest('dialog').close('')">Cancel</button><button class="btn main" value="yes" id="namingYes"></button></div></form></dialog>
+<dialog id="sure" aria-labelledby="h-sure"><form method="dialog"><h2 id="h-sure"></h2><p class="note" id="sureNote"></p><div class="do"><button type="button" class="btn" onclick="this.closest('dialog').close('')">Cancel</button><button class="btn" value="no" id="sureNo"></button><button class="btn main" value="yes" id="sureYes" autofocus></button></div></form></dialog>
+<p id="toast" role="status"></p>
+<script type="module">
+/* CODE */
+</script>
+</body>
+</html>

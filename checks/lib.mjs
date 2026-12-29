@@ -1,0 +1,6 @@
+export const kit=({X,J,Z})=>{ const R={}; R.up=async()=>{for(let i=0;i<60;i++){ if(await J("!!window.SB")===true) break; await Z(500); } await Z(900);};
+ R.box=async s=>JSON.parse(await J(`(()=>{const r=document.querySelector(${JSON.stringify(s)}).getBoundingClientRect();return JSON.stringify([r.x+r.width/2,r.y+r.height/2,r.width,r.height,r.x])})()`));
+ const m=(type,x,y,b='left',buttons=0)=>X('Input.dispatchMouseEvent',{type,x,y,button:b,buttons,clickCount:1});
+ R.click=async(x,y)=>{await m('mousePressed',x,y,'left',1);await m('mouseReleased',x,y);}; R.tap=async s=>{const b=await R.box(s);await R.click(b[0],b[1]);await Z(150);};
+ R.drag=async(x0,y0,x1,y1)=>{await m('mousePressed',x0,y0,'left',1);for(let i=1;i<=8;i++){await m('mouseMoved',x0+(x1-x0)*i/8,y0+(y1-y0)*i/8,'left',1);await Z(25);}await m('mouseReleased',x1,y1);await Z(250);};
+ R.st=()=>J("JSON.stringify({acts:SB.scene.acts.map(l=>l.map(b=>b.id+(b.n>1?'x'+b.n:'')+'@'+b.at.toFixed(2)+'-'+(b.at+b.dur).toFixed(2))),says:SB.scene.says.map(l=>l.map(b=>b.id+'@'+b.at.toFixed(2)+'-'+(b.at+b.dur).toFixed(2))),place:SB.scene.place.map(p=>[p.x,p.z,p.r].map(v=>+v.toFixed(2)).join('/')),deg:+SB.view.deg.toFixed(0),sel:SB.sel})"); return R; };
