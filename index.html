@@ -75,7 +75,7 @@ const moves = {};      // the clips that only carry the board: he crouches, puts
 const addClip = (id, clip, label, group) => clips.set(id, {id, clip, label, group, dur: clip.duration, frames: Math.max(1, Math.round(clip.duration * FPS))});
 
 // ---------- recolouring: only the item's own colour changes, so ink lines, laces and shading stay
-const PAINT = {vivid: [1, .73], gold: [1, .871], grey: [2, .0637], white: [3, .92], wool: [4, .174], denim: [4, .209], navy: [5, .117], blot: [7, .84], wash: [6, .061]}, CLEAR = new THREE.DataTexture(new Uint8Array(4), 1, 1); CLEAR.needsUpdate = true;
+const PAINT = {vivid: [1, .73], gold: [1, .871], grey: [2, .0637], white: [3, .92], wool: [4, .174], denim: [4, .209], navy: [5, .117], blot: [7, .84], wash: [6, .061], silk: [2, .0265]}, CLEAR = new THREE.DataTexture(new Uint8Array(4), 1, 1); CLEAR.needsUpdate = true;
 function paintable(src) {
   const m = src.clone(); m.toneMapped = false; m.userData.u = {uMode: {value: 0}, uBase: {value: 1}, uTint: {value: new THREE.Color()}, uMul: {value: new THREE.Color(1, 1, 1)}, uTop: {value: CLEAR}, uTattoo: {value: CLEAR}};
   m.onBeforeCompile = s => {
@@ -103,6 +103,12 @@ const fits = new Map(); function fitted(g, f) {      // the same mesh with its p
   let by = fits.get(g); if (!by) fits.set(g, by = new Map()); if (by.has(f)) return by.get(f); const [z0, dz, n, hz, hr, cy] = f, at = (k, z) => { const x = Math.min(n - 1.001, Math.max(0, (z - z0) / dz)), i = Math.floor(x), o = 6 + k * n + i; return f[o] + (f[o + 1] - f[o]) * (x - i); };
   const p = g.attributes.position, out = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const x = p.getX(i), h = p.getY(i), d = -p.getZ(i), k = Math.exp(-((Math.hypot(x, h - hz) / hr) ** 4)), a = at(0, h), b = at(1, h); out[i * 3] = x * (a + (1 - a) * k); out[i * 3 + 1] = h + at(2, h); out[i * 3 + 2] = -(cy + (d - cy) * (b + (1 - b) * k)); }
   const r = new THREE.BufferGeometry(); r.index = g.index; for (const [k, v] of Object.entries(g.attributes)) r.setAttribute(k, v); r.setAttribute('position', new THREE.BufferAttribute(out, 3)); r.morphAttributes = g.morphAttributes; r.morphTargetsRelative = g.morphTargetsRelative; r.groups = g.groups; by.set(f, r); return r;
+}
+
+const crops = new Map(); function cropped(g, y) {      // the same clothes without the part that is always hidden under a jacket, so a lifted thigh can never show through it
+  let by = crops.get(g); if (!by) crops.set(g, by = new Map()); if (by.has(y)) return by.get(y); const p = g.attributes.position, ix = g.index.array, keep = [];
+  for (let i = 0; i < ix.length; i += 3) if (Math.min(p.getY(ix[i]), p.getY(ix[i + 1]), p.getY(ix[i + 2])) < y) keep.push(ix[i], ix[i + 1], ix[i + 2]);
+  const r = new THREE.BufferGeometry(); for (const [k, v] of Object.entries(g.attributes)) r.setAttribute(k, v); r.setIndex(keep); r.morphAttributes = g.morphAttributes; r.morphTargetsRelative = g.morphTargetsRelative; by.set(y, r); return r;
 }
 
 const tucks = new Map(); function tucked(g, over) {      // the same clothes pulled in just enough to stay inside the ones worn over them (cut-offs under the apron)
@@ -138,14 +144,16 @@ class Character {
   shape(look) {      // some clothes carry a body shape (body_fit): the bagel and the chain take it while they are worn
     let f = null; for (const [slot, id] of Object.entries(look.set)) if (id) for (const m of sources[id]?.parts[slot] || []) for (let o = m; o; o = o.parent) f ??= o.userData.body_fit || null;
     for (const slot of ['skin', 'chain']) { const id = look.set[slot]; if (id) for (const m of this.worn(slot, id)) if (slot === 'chain' || m.userData.part === 'bagel') { m.userData.plain ??= m.geometry; m.geometry = f ? fitted(m.userData.plain, f) : m.userData.plain; } }
-    for (const [slot, s] of Object.entries(slots)) if (s.under?.[look.set[slot]]) { const over = look.set[s.under[look.set[slot]]] && this.worn(s.under[look.set[slot]], look.set[s.under[look.set[slot]]])[0]; for (const m of this.worn(slot, look.set[slot])) { m.userData.plain ??= m.geometry; m.geometry = over ? tucked(m.userData.plain, over.geometry) : m.userData.plain; } }
+    for (const [slot, s] of Object.entries(slots)) if (s.under?.[look.set[slot]]) { const k = [s.under[look.set[slot]]].flat().find(o => look.set[o]), over = k && this.worn(k, look.set[k])[0]; for (const m of this.worn(slot, look.set[slot])) { m.userData.plain ??= m.geometry; m.geometry = over ? tucked(m.userData.plain, over.geometry) : m.userData.plain; } }
+    for (const [slot, s] of Object.entries(slots)) if (s.hidden && look.set[slot]) { const y = Object.entries(s.hidden).find(([k]) => look.set[k])?.[1]; for (const m of this.worn(slot, look.set[slot])) { m.userData.plain ??= m.geometry; const g = s.under?.[look.set[slot]] ? m.geometry : m.userData.plain; m.geometry = y ? cropped(g, y) : g; } }
   }
   dress(look) {
     this.shape(look);
     this.board = look.set.skateboard ? {id: look.set.skateboard, held: !C.VARIANTS.some(v => v.id === look.set.skateboard && v.ground)} : null;
     const layers = {uTop: CLEAR, uTattoo: CLEAR}; this.dangle = null; for (const l of Object.values(this.have)) l.forEach(m => { m.visible = false; });
+    if (!look.set.cap) for (const f of Object.values(sources)) for (const m of Object.values(f.parts).flat()) if (m.userData.bare && m.userData.only === look.set.skin) layers.uTop = [m.material].flat()[0].map;      // no headwear: hide the shade painted for the cap, whatever else he wears
     for (const [slot, id] of Object.entries(look.set)) if (id && allowed(slot, look)) for (const m of this.worn(slot, id)) {
-      if (m.userData.layer) { if (!m.userData.only || m.userData.only === look.set.skin) layers[slot === 'tattoo' ? 'uTattoo' : 'uTop'] = [m.material].flat()[0].map; continue; }
+      if (m.userData.layer) { if (!m.userData.bare && (!m.userData.only || m.userData.only === look.set.skin)) layers[slot === 'tattoo' ? 'uTattoo' : 'uTop'] = [m.material].flat()[0].map; continue; }
       if (m.userData.hang) this.dangle = {slot, id, on: look.set[slots[slot].needs], spec: m.userData.hang};
       m.visible = true; const p = paintOf(slot, id), tint = look.paint[slot];
       for (const mat of [m.material].flat()) { const u = mat.userData.u; const skin = m.userData.part === 'forehead'; u.uMode.value = tint && p && !skin ? PAINT[p][0] : 0; if (tint && p) { u.uBase.value = PAINT[p][1]; u.uTint.value.set(tint); } u.uMul.value.setRGB(1, 1, 1); if (skin && look.set.skin === 'one') u.uMul.value.copy(DARK_TO_GOLD); }
@@ -194,7 +202,7 @@ class Character {
     for (const l of Object.values(this.have)) for (const m of l) if (m.visible && m.userData.part === 'bagel' && m.morphTargetInfluences) for (let i = 0; i < m.morphTargetInfluences.length; i++) m.morphTargetInfluences[i] = this.main.morphTargetInfluences[i] ?? 0;
   }
 }
-const allowed = (slot, l) => { const s = slots[slot]; return !(s?.needs && (!l.set[s.needs] || s.fits && !s.fits.includes(l.set[s.needs])) || s?.not && l.set[s.not]); };      // can this slot be used with what he wears?
+const allowed = (slot, l) => { const s = slots[slot]; return !(s?.needs && (!l.set[s.needs] || s.fits && !s.fits.includes(l.set[s.needs])) || s?.not && [s.not].flat().some(k => l.set[k])); };      // can this slot be used with what he wears?
 const paintOf = (slot, id) => { const p = slots[slot]?.paint; return p?.[id] || null; };
 const ownOf = (slot, id) => { const o = slots[slot].own; return typeof o === 'string' ? o : o?.[id]; };
 
@@ -308,7 +316,7 @@ function drawSlots() {
   for (const [k, s] of Object.entries(slots)) {
     if (!s.items.size || !allowed(k, look)) continue; const row = el('div', {className: 'slot'}), tiles = el('div', {className: 'tiles'}), id = look.set[k], p = id && paintOf(k, id);
     const h = el('h3', {}, s.label); if (k !== 'skin') { const a = el('button', {className: 'txt', textContent: 'Import'}); a.dataset.k = k + '/+'; a.setAttribute('aria-label', `Import a new item for ${s.label}`); a.onclick = () => $('file').click(); h.append(a); } row.append(h);
-    const put = (i, label, body) => { const b = el('button', {className: 'tile' + (i ? '' : ' none')}, ...body, el('span', {textContent: label})); b.dataset.k = k + '/' + i; b.setAttribute('aria-label', `${s.label}: ${label}`); mark(b, id === i); b.onclick = () => { look.set[k] = i; if (look.paint[k] && !(i && paintOf(k, i))) delete look.paint[k]; apply(); }; tiles.append(b); };
+    const put = (i, label, body) => { const b = el('button', {className: 'tile' + (i ? '' : ' none')}, ...body, el('span', {textContent: label})); b.dataset.k = k + '/' + i; b.setAttribute('aria-label', `${s.label}: ${label}`); mark(b, id === i); b.onclick = () => { look.set[k] = i; if (i) for (const o of s.swaps || []) { look.set[o] = null; delete look.paint[o]; } if (look.paint[k] && !(i && paintOf(k, i))) delete look.paint[k]; apply(); }; tiles.append(b); };
     if (!s.single || s.items.size > 1) { if (s.none) put(null, 'None', []); for (const [i, label] of s.items) { const c = el('canvas'); put(i, label, [c]); const l = copy(look); l.set[k] = i; if (!paintOf(k, i)) delete l.paint[k]; try { thumb(c, l, k); } catch (e) { console.warn(e); } }
       row.append(tiles); }
     if (p) {
@@ -394,7 +402,7 @@ $('save').onclick = () => {
   const temp = Object.values(l.set).some(x => x && x.startsWith('in')); toast(temp ? `Saved “${l.name}”. Its imported items only last until you close the page.` : at < 0 ? `Saved “${l.name}”.` : `Updated “${l.name}”.`);
 };
 const any = a => a[Math.floor(Math.random() * a.length)];
-$('shuffle').onclick = () => { const l = copy(look); for (const [k, s] of Object.entries(slots)) { const o = [...s.items.keys()]; if (s.none && k !== 'cigarette') o.push(null); l.set[k] = any(o); delete l.paint[k]; if (l.set[k] && paintOf(k, l.set[k]) && Math.random() < .65) l.paint[k] = any(Object.values(C.COLOURS)); } l.back = any(Object.values(BACKS).slice(0, 4)); l.name = 'New look'; wear(l); };
+$('shuffle').onclick = () => { const l = copy(look); for (const [k, s] of Object.entries(slots)) { const o = [...s.items.keys()]; if (s.none && k !== 'cigarette') o.push(null); l.set[k] = any(o); delete l.paint[k]; if (l.set[k] && paintOf(k, l.set[k]) && Math.random() < .65) l.paint[k] = any(Object.values(C.COLOURS)); } for (const [k, s] of Object.entries(slots)) if (l.set[k]) for (const o of s.swaps || []) { l.set[o] = null; delete l.paint[o]; } l.back = any(Object.values(BACKS).slice(0, 4)); l.name = 'New look'; wear(l); };
 $('shot').onclick = () => { const w = 2000, asp = canvas.width / canvas.height, W = asp > 1 ? w : Math.round(w * asp), H = asp > 1 ? Math.round(w / asp) : w, c = el('canvas', {width: W, height: H}); paint(hero.scene, eye, c.getContext('2d'), 0, 0, W, H); c.toBlob(b => { const a = el('a', {href: URL.createObjectURL(b), download: `${(look.name || 'bagel boy').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${cur.replace(/^in\d+:/, '')}-${Math.round(Math.max(0, t) * FPS)}.png`}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9e3); toast('Saved a picture with a transparent background.'); }); };
 for (const [n, c] of Object.entries(BACKS)) { const b = el('button', {title: n}); b.style.background = c; b.dataset.c = c; b.setAttribute('aria-label', 'Backdrop: ' + n); b.onclick = () => { look.back = c; apply(false); }; $('backs').append(b); }
 document.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => { document.querySelectorAll('[data-tab]').forEach(x => mark(x, x === b)); document.querySelectorAll('.panel').forEach(p => p.classList.toggle('show', p.id === b.dataset.tab)); }; }); $('outfit').classList.add('show');
