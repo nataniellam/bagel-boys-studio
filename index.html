@@ -138,7 +138,7 @@ function frame(cam, asp, mid, tall, deg = 0, wide = 0) { cam.aspect = asp; const
 const fit = (c, d = Math.min(devicePixelRatio || 1, 2)) => { const w = Math.round(c.clientWidth * d), h = Math.round(c.clientHeight * d); if (w && h && (c.width !== w || c.height !== h)) { c.width = w; c.height = h; } return [c.width, c.height]; };
 
 // ---------- state
-let look, hero, ghost, cur = 'idle', t = 0, playing = true, speed = 1, queue = null, fadeFrom = null, fade = 1, user = false, stripJob = null, booted = false;
+let look, hero, ghost, cur = 'idle', t = 0, playing = true, speed = 1, queue = null, fadeFrom = null, fade = 1, user = false, stripJob = null, booted = false, puff, gpuff, live = {since: -Infinity, wrapped: false}, old = null, over = 0;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; if (calm) playing = false;
 const copy = l => ({name: l.name, set: {...l.set}, paint: {...l.paint}, back: l.back}), saved = () => read(STORE, []);
 const clean = l => { const d = C.LOOKS[0], r = copy({...d, ...l, set: {...l.set}, paint: {...l.paint}}); for (const k of Object.keys(slots)) if (!(k in r.set) || r.set[k] && !slots[k].items.has(r.set[k])) r.set[k] = slots[k].none ? null : slots[k].items.has(d.set[k]) ? d.set[k] : [...slots[k].items.keys()][0]; for (const k of Object.keys(r.set)) if (!slots[k]) delete r.set[k]; return r; };
@@ -146,6 +146,44 @@ const clean = l => { const d = C.LOOKS[0], r = copy({...d, ...l, set: {...l.set}
 function apply(all = true) { hero.dress(look); $('stage').style.backgroundColor = look.back; document.querySelectorAll('#backs button').forEach(b => mark(b, b.dataset.c === look.back)); write(LAST, look); if (all) { drawSlots(); markLooks(); film(); } }
 const mark = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); };
 function wear(l) { look = clean(l); $('lookName').value = look.name; apply(); }
+
+// ---------- smoke. Worked out from the frame, not simulated, so scrubbing, stepping and saved pictures always show the right smoke
+const SMOKE = {rate: 64, life: 1.7, rise: .29, sway: .036, thin: .007, wide: .02, ink: .0055,      // the thread off the lit end: circles a second, seconds, m/s, metres
+  puffs: 26, blow: .8, puffLife: 1.75, reach: .50, lift: .34, spread: .10, big: .092, puffInk: .008};      // the breath out of the hole
+const HOLE = new THREE.Vector3(0, .87, .27), paths = {}, rnd = n => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
+function pathOf(id, cig) {      // where the lit end and the hole are through a clip, and when he breathes out
+  const key = id + '|' + cig; if (paths[key]) return paths[key]; const c = clips.get(id), n = Math.ceil(c.dur * 48), g = ghost, tips = [], holes = [], dirs = [], shrink = g.main.morphTargetDictionary.hole_shrink; let out = null, held = false;
+  const tip = tipOf(cig); if (!tip) return paths[key] = {none: true};
+  const bagel = g.worn('skin', C.FILES[0].id).find(m => m.userData.part === 'bagel'), bi = bagel.geometry.attributes.skinIndex.getX(0), body = bagel.skeleton.bones[bi], hole = HOLE.clone().applyMatrix4(bagel.skeleton.boneInverses[bi]), front = HOLE.clone().add(new THREE.Vector3(0, 0, .1)).applyMatrix4(bagel.skeleton.boneInverses[bi]);
+  for (let i = 0; i <= n; i++) { g.pose(id, i / n * c.dur); g.root.updateMatrixWorld(true); tips.push(tip.at.clone().applyMatrix4(tip.bone.matrixWorld)); const h = hole.clone().applyMatrix4(body.matrixWorld); holes.push(h); dirs.push(front.clone().applyMatrix4(body.matrixWorld).sub(h).normalize()); const s = g.main.morphTargetInfluences[shrink] || 0; if (s > .8) held = true; else if (held && s < .5 && out === null) out = i / n * c.dur; }
+  const get = (a, t) => { const x = Math.min(1, Math.max(0, t / c.dur)) * n, i = Math.min(n - 1, Math.floor(x)); return a[i].clone().lerp(a[i + 1], x - i); };
+  return paths[key] = {dur: c.dur, loops: C.LOOPS.includes(id.replace(/^in\d+:/, '')), out, tip: t => get(tips, t), speed: t => get(tips, t + .04).distanceTo(get(tips, t - .04)) / .08, hole: t => get(holes, t), dir: t => get(dirs, t)};
+}
+const tips = {}; function tipOf(cig) {      // the lit end is the one pointing away from him while he inhales
+  if (cig in tips) return tips[cig]; const m = ghost.worn('cigarette', cig)[0], id = clips.has('smoke') ? 'smoke' : null; if (!m || !id) return tips[cig] = null;
+  ghost.pose(id, 1.67); ghost.root.updateMatrixWorld(true); const a = m.geometry.attributes.position, all = []; for (let i = 0; i < a.count; i++) all.push(m.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(m.matrixWorld));
+  const far = Math.max(...all.map(v => v.z)), end = all.filter(v => v.z > far - .004), mid = end.reduce((s, v) => s.add(v), new THREE.Vector3()).divideScalar(end.length), bone = m.isSkinnedMesh ? m.skeleton.bones[m.geometry.attributes.skinIndex.getX(0)] : m.parent; return tips[cig] = {bone, at: bone.worldToLocal(mid)};
+}
+class Smoke {      // three stacks of flat circles: all the ink, then all the grey, then all the white, so they join into one drawn cloud
+  constructor(scene) { const geo = new THREE.CircleGeometry(1, 24), MAX = 700; this.max = MAX; this.lay = ['#14110f', '#cfcbc3', '#fbf9f4'].map((c, i) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({color: c, transparent: true, depthWrite: false, toneMapped: false}), MAX); m.renderOrder = 10 + i; m.frustumCulled = false; m.count = 0; scene.add(m); return m; }); }
+  clear() { this.lay.forEach(m => { m.count = 0; }); }
+  draw(layers, cig, cam) {
+    this.clear(); if (!cig) return; let n = 0; const M = new THREE.Matrix4(), one = new THREE.Vector3(), q = cam.quaternion, right = new THREE.Vector3(1, 0, 0).applyQuaternion(q), up = new THREE.Vector3(0, 1, 0).applyQuaternion(q), p2 = new THREE.Vector3();
+    const dot = (p, r, ink) => { if (n >= this.max || r < .0008) return; this.lay[0].setMatrixAt(n, M.compose(p, q, one.setScalar(r + Math.min(ink, r)))); this.lay[1].setMatrixAt(n, M.compose(p, q, one.setScalar(r))); this.lay[2].setMatrixAt(n, M.compose(p2.copy(p).addScaledVector(right, -r * .16).addScaledVector(up, r * .18), q, one.setScalar(r * .8))); n++; };
+    for (const L of layers) {      // {id, t, since, until, wrapped}: only smoke that left between since and until
+      const P = pathOf(L.id, cig); if (P.none) continue; const wrap = L.wrapped || P.loops, N = Math.round(P.dur * SMOKE.rate), gap = P.dur / N;
+      for (let k = Math.floor(L.t / gap); ; k--) {
+        const e = k * gap, age = L.t - e; if (age > SMOKE.life) break; if (e < L.since || e > L.until) continue; const from = e < 0 && wrap ? e + P.dur : e, a = age / SMOKE.life, ph = 2 * Math.PI * Math.round(P.dur * 1.1) / P.dur * e, amp = SMOKE.sway * Math.min(1, a * 1.5), p = P.tip(from), fast = P.speed(from), calmly = Math.min(1, Math.max(0, (.8 - fast) / .5)); if (calmly < .45) continue;      // a quick hand scatters the thread
+        p.y += SMOKE.rise * age * (1 - .18 * a); p.x += amp * (Math.sin(age * 2 + ph) + .35 * Math.sin(age * 15 + ph)); p.z += amp * .6 * Math.cos(age * 2 + ph); dot(p, (SMOKE.thin + (SMOKE.wide - SMOKE.thin) * a) * Math.min(1, (1 - a) * 2.6) * calmly, SMOKE.ink);
+      }
+      if (P.out !== null) for (let k = 0; k < SMOKE.puffs; k++) for (const e of L.wrapped ? [P.out + k / SMOKE.puffs * SMOKE.blow, P.out + k / SMOKE.puffs * SMOKE.blow - P.dur] : [P.out + k / SMOKE.puffs * SMOKE.blow]) {
+        const age = L.t - e, life = SMOKE.puffLife * (.75 + .25 * rnd(k)); if (age < 0 || age > life || e < L.since || e > L.until) continue; const a = age / life, go = 1 - Math.pow(1 - a, 2.4), from = e < 0 ? e + P.dur : e, p = P.hole(from), d = P.dir(from), th = rnd(k + 40) * 6.283, sp = SMOKE.spread * (.15 + go) * (.4 + .6 * rnd(k + 80));
+        p.addScaledVector(d, SMOKE.reach * go * (.7 + .5 * rnd(k + 120))); p.x += Math.cos(th) * sp; p.y += Math.sin(th) * sp * .7 + SMOKE.lift * a * a; dot(p, SMOKE.big * (.6 + .4 * rnd(k + 160)) * Math.min(1, .28 + a * 2.6) * Math.min(1, (1 - a) * 1.9), SMOKE.puffInk);
+      }
+    }
+    this.lay.forEach(m => { m.count = n; m.instanceMatrix.needsUpdate = true; });
+  }
+}
 
 // ---------- thumbnails
 function thumb(c, l, only) {      // `only` = show just that slot's item, close up
@@ -190,15 +228,16 @@ function drawActions() {
   markActions();
 }
 function markActions() { document.querySelectorAll('.act').forEach(b => mark(b, b.dataset.id === cur)); $('nowName').textContent = clips.get(cur).label; $('all').textContent = queue ? 'Stop' : 'Play all'; }
-function run(id, go = true) { fadeFrom = {id: cur, t}; fade = go && !calm ? 0 : 1; cur = id; t = 0; playing = go; markActions(); film(); ui(); }
+const still = () => { live = {since: -Infinity, wrapped: false}; old = null; over = 0; };      // scrubbed or stepped: show the smoke this frame would have
+function run(id, go = true) { if (go && !calm) { old = {id: cur, t: t + over, since: live.since, until: t + over, wrapped: live.wrapped}; live = {since: 0, wrapped: false}; over = 0; } else still(); fadeFrom = {id: cur, t}; fade = go && !calm ? 0 : 1; cur = id; t = 0; playing = go; markActions(); film(); ui(); }
 function ui() { $('play').textContent = playing ? 'Pause' : 'Play'; }
 function film() { const c = $('film'); const [w, h] = fit(c); if (!w) return; const n = Math.max(4, Math.min(16, Math.round(w / h / .82))); c.getContext('2d').clearRect(0, 0, w, h); stripJob = {i: 0, n, w, h, id: cur}; }
 function filmStep() {      // two poses per frame, so changing clothes never stutters
   const j = stripJob; if (!j || j.id !== cur) { stripJob = null; return; } const ctx = $('film').getContext('2d'); if (!j.i || true) ghost.dress(look);
-  for (let q = 0; q < 2 && j.i < j.n; q++, j.i++) { const x0 = Math.round(j.i * j.w / j.n), cw = Math.round((j.i + 1) * j.w / j.n) - x0; ghost.pose(cur, (j.i + .5) / j.n * clips.get(cur).dur); frame(ghost.cam, cw / j.h, new THREE.Vector3(0, .80, 0), 1.72, view.deg, 1.15); paint(ghost.scene, ghost.cam, ctx, x0, 0, cw, j.h); }
-  if (j.i >= j.n) stripJob = null;
+  for (let q = 0; q < 2 && j.i < j.n; q++, j.i++) { const x0 = Math.round(j.i * j.w / j.n), cw = Math.round((j.i + 1) * j.w / j.n) - x0; const at = (j.i + .5) / j.n * clips.get(cur).dur; pathOf(cur, look.set.cigarette || C.FILES[0].id); ghost.pose(cur, at); frame(ghost.cam, cw / j.h, new THREE.Vector3(0, .80, 0), 1.72, view.deg, 1.15); gpuff.draw([{id: cur, t: at, since: -Infinity, until: Infinity}], look.set.cigarette, ghost.cam); paint(ghost.scene, ghost.cam, ctx, x0, 0, cw, j.h); }
+  gpuff.clear(); if (j.i >= j.n) stripJob = null;
 }
-const dur = () => clips.get(cur).dur, step = d => { playing = false; queue = null; const f = clips.get(cur).frames; t = ((Math.round(t * FPS) + d + f + 1) % (f + 1)) / FPS; fade = 1; ui(); };
+const dur = () => clips.get(cur).dur, step = d => { playing = false; queue = null; still(); const f = clips.get(cur).frames; t = ((Math.round(t * FPS) + d + f + 1) % (f + 1)) / FPS; fade = 1; ui(); };
 
 // ---------- camera
 const view = {deg: 35}, canvas = $('view'), vctx = canvas.getContext('2d'), eye = new THREE.PerspectiveCamera(FOV, 1, .1, 80), orbit = new OrbitControls(eye, canvas); orbit.enablePan = false; orbit.minPolarAngle = .5; orbit.maxPolarAngle = 1.75; orbit.enableDamping = !calm;
@@ -232,8 +271,8 @@ $('import').onclick = $('import2').onclick = () => $('file').click(); $('file').
 let drag = 0; addEventListener('dragenter', e => { e.preventDefault(); drag++; document.body.classList.add('drop'); }); addEventListener('dragleave', () => { if (--drag <= 0) { drag = 0; document.body.classList.remove('drop'); } }); addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); drag = 0; document.body.classList.remove('drop'); bring(e.dataTransfer.files[0]); });
 
 // ---------- buttons
-$('play').onclick = () => { playing = !playing; if (playing && t >= dur() - 1e-3) t = 0; ui(); }; $('prev').onclick = () => step(-1); $('nextf').onclick = () => step(1);
-$('scrub').oninput = e => { playing = false; queue = null; fade = 1; t = Math.round(e.target.value / 1000 * clips.get(cur).frames) / FPS; ui(); markActions(); };
+$('play').onclick = () => { playing = !playing; if (playing && t >= dur() - 1e-3) run(cur); ui(); }; $('prev').onclick = () => step(-1); $('nextf').onclick = () => step(1);
+$('scrub').oninput = e => { playing = false; queue = null; still(); fade = 1; t = Math.round(e.target.value / 1000 * clips.get(cur).frames) / FPS; ui(); markActions(); };
 $('scrub').onkeydown = e => { const d = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1}[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); step(d); } };
 document.querySelectorAll('[data-s]').forEach(b => { mark(b, b.dataset.s === '1'); b.onclick = () => { speed = +b.dataset.s; document.querySelectorAll('[data-s]').forEach(x => mark(x, x === b)); }; });
 $('all').onclick = () => { if (queue) { queue = null; markActions(); return; } queue = [...clips.keys()].filter(k => k !== 'idle'); const n = queue.shift(); run(n); };
@@ -257,17 +296,18 @@ async function start() {
   if (got[0].status !== 'fulfilled') throw got[0].reason; const lost = []; base = got[0].value;
   got.forEach((r, i) => { const f = C.FILES[i]; if (r.status !== 'fulfilled') { lost.push(f.file); return; } r.value.scene.traverse(o => { if (o.isMesh) for (const m of [o.material].flat()) if (m.map) m.map.anisotropy = 8; }); addSource(f.id, f.name, r.value); for (const a of r.value.animations) if (!clips.has(a.name)) addClip(a.name, a, C.ACTIONS[a.name] || nice(a.name), C.LOOPS.includes(a.name) ? 'Loops' : 'One-offs'); });
   const order = Object.keys(C.ACTIONS), l = [...clips.values()].sort((a, b) => (a.group > b.group) - (a.group < b.group) || (order.indexOf(a.id) + 99) % 99 - (order.indexOf(b.id) + 99) % 99); clips.clear(); l.forEach(c => clips.set(c.id, c));
-  hero = new Character(); ghost = new Character(); look = clean(read(LAST, null) || C.LOOKS[0]); $('lookName').value = look.name; booted = true; look0(35); drawLooks(); drawActions(); apply(); ui(); $('wait').hidden = true; if (lost.length) toast(`Couldn’t load ${lost.join(', ')}. ${location.protocol === 'file:' ? 'Extra files need the page to be on a web server.' : 'Check the name in outfits.js.'}`);
+  hero = new Character(); ghost = new Character(); puff = new Smoke(hero.scene); gpuff = new Smoke(ghost.scene); look = clean(read(LAST, null) || C.LOOKS[0]); $('lookName').value = look.name; booted = true; look0(35); drawLooks(); drawActions(); apply(); ui(); $('wait').hidden = true; if (lost.length) toast(`Couldn’t load ${lost.join(', ')}. ${location.protocol === 'file:' ? 'Extra files need the page to be on a web server.' : 'Check the name in outfits.js.'}`);
   new ResizeObserver(() => { fit(canvas); if (!user) look0(view.deg); else { eye.aspect = canvas.clientWidth / canvas.clientHeight; eye.updateProjectionMatrix(); } film(); }).observe($('stage'));
   const clock = new THREE.Clock();
   (function tick() {
     requestAnimationFrame(tick); const dt = Math.min(clock.getDelta(), .1);
-    if (playing) { t += dt * speed; if (t >= dur()) { if (queue) { if (queue.length) run(queue.shift()); else { queue = null; run('idle'); } } else if ($('loop').checked) t %= dur(); else { t = dur(); playing = false; ui(); } } }
+    if (playing) { t += dt * speed; if (t >= dur()) { if (queue) { if (queue.length) run(queue.shift()); else { queue = null; run('idle'); } } else if ($('loop').checked) { t %= dur(); live.since -= dur(); live.wrapped = true; } else { over = 1e-6; t = dur(); playing = false; ui(); } } } else if (over) over += dt * speed;      // stopped at the end of a one-off: he holds still, the smoke drifts on
+    if (old && playing) { old.t += dt * speed; if (old.t - old.until > 2) old = null; }
     fade = Math.min(1, fade + dt / FADE); hero.pose(cur, t, fade < 1 ? fadeFrom : null, fade); orbit.update();
-    const [w, h] = fit(canvas); vctx.clearRect(0, 0, w, h); paint(hero.scene, eye, vctx, 0, 0, w, h); if (stripJob) filmStep();
+    const [w, h] = fit(canvas); vctx.clearRect(0, 0, w, h); puff.draw([{id: cur, t: t + over, until: Infinity, ...live}, ...(old ? [old] : [])], look.set.cigarette, eye); paint(hero.scene, eye, vctx, 0, 0, w, h); if (stripJob) filmStep();
     const n = clips.get(cur).frames, f = Math.min(n, Math.round(t * FPS)); $('nowFrame').textContent = innerWidth > 860 ? `frame ${f} of ${n}` : `${f}/${n}`; $('head').style.left = t / dur() * 100 + '%'; if (document.activeElement !== $('scrub') || playing) $('scrub').value = t / dur() * 1000; $('scrub').setAttribute('aria-valuetext', `Frame ${f} of ${n}`);
   })();
-  window.SB = {hero, ghost, clips, slots, sources, wear, run, bring, get look() { return look; }, get cur() { return cur; }, get t() { return t; }, get busy() { return !!stripJob; }};
+  window.SB = {hero, ghost, clips, slots, sources, wear, run, bring, get look() { return look; }, get cur() { return cur; }, get t() { return t; }, puff, pathOf, get busy() { return !!stripJob; }};
 }
 $('stage').classList.add('empty'); start().then(() => $('stage').classList.remove('empty')).catch(e => { console.error(e); $('wait').textContent = 'The Bagel Boys couldn’t load. Check your internet connection, then reload the page.'; });
 </script>
