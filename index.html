@@ -71,6 +71,7 @@ function addSource(id, name, g, only) {
   sources[id] = {id, name, g, parts: parts(g)};
   for (const k of Object.keys(sources[id].parts)) { if (C.HIDE.includes(k + '/' + id) || only && !only.includes(k)) continue; (slots[k] ??= {label: nice(k), none: true, items: new Map()}).items.set(id, C.ITEMS[k + '/' + id] || name); }
 }
+const moves = {};      // the clips that only carry the board: he crouches, puts it down, picks it up. Never listed as actions
 const addClip = (id, clip, label, group) => clips.set(id, {id, clip, label, group, dur: clip.duration, frames: Math.max(1, Math.round(clip.duration * FPS))});
 
 // ---------- recolouring: only the item's own colour changes, so ink lines, laces and shading stay
@@ -99,6 +100,7 @@ const fits = new Map(); function fitted(g, f) {      // the same mesh with its p
 }
 
 // ---------- one dressed character: the first file's skeleton wearing meshes from every file
+const bare = i => i.replace(/^in\d+:/, ''), isFree = i => C.CARRY.free.includes(bare(i));
 class Character {
   constructor() {
     this.scene = new THREE.Scene(); this.root = clone(base.scene); this.scene.add(this.root); const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-2, 4, 5); this.scene.add(sun, new THREE.HemisphereLight(0xffffff, 0xb9b0a4, 1.7)); this.bones = {};      // the boys' own shading is painted in; the lights are for new clothes with plain Blender materials
@@ -130,7 +132,7 @@ class Character {
       for (const mat of [m.material].flat()) { const u = mat.userData.u; const skin = m.userData.part === 'forehead'; u.uMode.value = tint && p && !skin ? PAINT[p][0] : 0; if (tint && p) { u.uBase.value = PAINT[p][1]; u.uTint.value.set(tint); } u.uMul.value.setRGB(1, 1, 1); if (skin && look.set.skin === 'one') u.uMul.value.copy(DARK_TO_GOLD); }
     }
   }
-  act(id) { return this.acts[id] ??= this.mix.clipAction(clips.get(id).clip); }
+  act(id) { return this.acts[id] ??= this.mix.clipAction(clips.get(id)?.clip || moves[id]); }
   grip() {      // the arm that holds the board: the first frame of idle, with the bends set in outfits.js
     if (this.armed) for (const a of this.arm) { a.b.quaternion.copy(a.q); a.b.position.copy(a.p); }
     this.armed = false; const b = this.board; this.board = null; this.pose('idle', 0); this.board = b; const e = new THREE.Euler(), r = Math.PI / 180;
@@ -140,21 +142,28 @@ class Character {
     this.bones['DEF-body'].matrixWorld.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(...H.at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...H.turn.map(x => x * r), 'YXZ')), one)).decompose(p, q, s); this.inHand = this.bones['DEF-hand_L'].matrixWorld.clone().invert().multiply(new THREE.Matrix4().compose(p, q, one));
     this.arm.forEach((a, i) => { a.b.quaternion.copy(was[i][0]); a.b.position.copy(was[i][1]); });
   }
-  carry(id, t, from, k) {      // 1 = under his arm, 0 = on the ground. He puts it down for actions that need the left hand
-    if (!this.arm[0].hq) { this.grip(); this.pose(id, t, from, k); return; }
-    const free = i => C.CARRY.free.includes(i.replace(/^in\d+:/, '')), sm = x => (x = Math.min(1, Math.max(0, x)), x * x * (3 - 2 * x)), D = C.CARRY.drop, at = (i, s) => free(i) ? 1 - Math.min(sm(s / D), sm((clips.get(i).dur - s) / D)) : 1;
-    let h = this.board.held ? at(id, t) : 0; if (this.board.held && from && k < 1) h = h * k + at(from.id, from.t) * (1 - k);
-    this.armed = true; for (const a of this.arm) { a.q.copy(a.b.quaternion); a.p.copy(a.b.position); a.b.quaternion.slerp(a.hq, h); a.b.position.lerp(a.hp, h); }
-    const wide = i => C.CARRY.wide[i.replace(/^in\d+:/, '')] || 0, w = (from && k < 1 ? wide(from.id) * (1 - k) + wide(id) * k : wide(id)) * h; if (w) this.bones['DEF-upperarm_L'].quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, w * Math.PI / 180)));      // a wider arm for actions where a leg would hit the board
-    const m = this.worn('skateboard', this.board.id)[0]; if (!m) return; const V = a => new THREE.Vector3(...a), Q = a => new THREE.Quaternion().setFromEuler(new THREE.Euler(...a.map(x => x * Math.PI / 180), 'YXZ'));
-    this.root.updateMatrixWorld(true); const M = this.bones['DEF-hand_L'].matrixWorld.clone().multiply(this.inHand), p = new THREE.Vector3(), q = new THREE.Quaternion(); M.decompose(p, q, new THREE.Vector3());
-    m.position.copy(V(C.CARRY.ground.at)).lerp(p, h); m.position.y += .10 * Math.sin(Math.PI * h) * (1 - h); m.position.x += .10 * Math.sin(Math.PI * h); m.quaternion.copy(Q(C.CARRY.ground.turn)).slerp(q, h);
+  get carries() { return !!(this.board?.held && moves.down && moves.up); }
+  span(id) { const d = clips.get(id).dur; return this.carries && isFree(id) ? moves.down.duration + d + moves.up.duration : d; }      // how long an action takes with what he is carrying: some need the board put down first and picked up after
+  seg(id, t) {      // which clip shows at t, and how far into it. mode: held = under his arm, off = on the ground. Before 0 he is still picking the board up from the last action
+    if (!this.carries) return {clip: id, t, mode: this.board?.held ? 'held' : 'off'}; const a = moves.down.duration, u = moves.up.duration, d = clips.get(id).dur;
+    if (!isFree(id)) return t < 0 ? {clip: 'up', t: Math.max(0, t + u), mode: 'up'} : {clip: id, t, mode: 'held'};
+    return t < a ? {clip: 'down', t: Math.max(0, t), mode: 'down'} : t < a + d ? {clip: id, t: t - a, mode: 'off'} : {clip: 'up', t: Math.min(u, t - a - d), mode: 'up'};
+  }
+  gripped(g) { const T = C.CARRY.timing; return g.mode === 'held' || g.mode === 'down' && g.t <= T.open + 1e-4 || g.mode === 'up' && g.t >= T.closed - 1e-4; }      // is the board in his hand?
+  fingers(g, thumb) { const T = C.CARRY.timing, f = (a, b) => { const x = Math.min(1, Math.max(0, (g.t - a) / (b - a))); return x * x * (3 - 2 * x); }; return g.mode === 'held' ? 1 : g.mode === 'down' ? 1 - f(...(thumb ? T.thumbOff : [T.open, T.opened])) : g.mode === 'up' ? f(...(thumb ? T.thumbOn : [T.on, T.closed])) : 0; }      // 1 = closed. The thumb stays flat until the hand is clear, or it would dip through the board
+  carry(g, id, from, fid, k) {      // the board is either exactly where his closed hand holds it or lying on the ground, never in between
+    const w = from ? 1 - k : 0, h = (g.mode === 'held' ? 1 - w : 0) + (from?.mode === 'held' ? w : 0), f = [false, true].map(q => this.fingers(g, q) * (1 - w) + (from ? this.fingers(from, q) * w : 0));
+    this.armed = true; for (const a of this.arm) { a.q.copy(a.b.quaternion); a.p.copy(a.b.position); const x = /thumb/.test(a.n) ? f[1] : /index|middle|pinky/.test(a.n) ? f[0] : h; a.b.quaternion.slerp(a.hq, x); a.b.position.lerp(a.hp, h); }
+    const wide = i => C.CARRY.wide[bare(i)] || 0, o = (g.mode === 'held' ? wide(id) * (1 - w) : 0) + (from?.mode === 'held' ? wide(fid) * w : 0); if (o) this.bones['DEF-upperarm_L'].quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, o * Math.PI / 180)));      // a wider arm for actions where a leg would hit the board
+    const m = this.worn('skateboard', this.board.id)[0]; if (!m) return;
+    if (this.gripped(g)) { this.root.updateMatrixWorld(true); this.bones['DEF-hand_L'].matrixWorld.clone().multiply(this.inHand).decompose(m.position, m.quaternion, new THREE.Vector3()); }
+    else { m.position.set(...C.CARRY.ground.at); m.quaternion.setFromEuler(new THREE.Euler(...C.CARRY.ground.turn.map(x => x * Math.PI / 180), 'YXZ')); }
   }
   pose(id, t, from, k = 1) {      // show clip `id` at t seconds, optionally still fading from another pose
     for (const a of Object.values(this.acts)) if (a.isRunning() || a.enabled) { a.setEffectiveWeight(0); }
-    const set = (i, time, w) => { const a = this.act(i); a.enabled = true; a.paused = false; a.play(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.time = Math.min(time, clips.get(i).dur - 1e-5); a.setEffectiveWeight(w); };
-    if (from && k < 1 && from.id !== id) set(from.id, from.t, 1 - k); set(id, t, from && from.id === id ? 1 : k); if (this.armed) for (const a of this.arm) { a.b.quaternion.copy(a.q); a.b.position.copy(a.p); } this.mix.update(0);
-    if (this.board) this.carry(id, t, from, k); else this.armed = false;
+    if (this.board && !this.arm[0].hq) this.grip(); const g = this.seg(id, t), f = from && k < 1 ? this.seg(from.id, from.t) : null, set = (i, time, w) => { const a = this.act(i); a.enabled = true; a.paused = false; a.play(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.time = Math.min(time, a.getClip().duration - 1e-5); a.setEffectiveWeight(w); };
+    if (f && f.clip !== g.clip) set(f.clip, f.t, 1 - k); set(g.clip, g.t, f && f.clip !== g.clip ? k : 1); if (this.armed) for (const a of this.arm) { a.b.quaternion.copy(a.q); a.b.position.copy(a.p); } this.mix.update(0);
+    if (this.board) this.carry(g, id, f, from?.id, k); else this.armed = false;
     for (const l of Object.values(this.have)) for (const m of l) if (m.visible && m.userData.part === 'bagel' && m.morphTargetInfluences) for (let i = 0; i < m.morphTargetInfluences.length; i++) m.morphTargetInfluences[i] = this.main.morphTargetInfluences[i] ?? 0;
   }
 }
@@ -176,7 +185,9 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; if (calm) p
 const copy = l => ({name: l.name, set: {...l.set}, paint: {...l.paint}, back: l.back}), saved = () => read(STORE, []);
 const clean = l => { const d = C.LOOKS[0], r = copy({...d, ...l, set: {...l.set}, paint: {...l.paint}}); for (const k of Object.keys(slots)) if (!(k in r.set) || r.set[k] && !slots[k].items.has(r.set[k])) r.set[k] = slots[k].none ? null : slots[k].items.has(d.set[k]) ? d.set[k] : [...slots[k].items.keys()][0]; for (const k of Object.keys(r.set)) if (!slots[k]) delete r.set[k]; return r; };
 
-function apply(all = true) { hero.dress(look); $('stage').style.backgroundColor = look.back; document.querySelectorAll('#backs button').forEach(b => mark(b, b.dataset.c === look.back)); write(LAST, look); if (all) { drawSlots(); markLooks(); film(); } }
+function apply(all = true) {
+  const g = cur && clips.has(cur) ? hero.seg(cur, t) : null, had = dur(); hero.dress(look); if (g && dur() !== had) { t = g.clip === cur ? g.t + (hero.carries && isFree(cur) ? moves.down.duration : 0) : 0; fade = 1; still(); }      // the board came or went: stay on the same moment of the action
+  $('stage').style.backgroundColor = look.back; document.querySelectorAll('#backs button').forEach(b => mark(b, b.dataset.c === look.back)); write(LAST, look); if (all) { drawSlots(); markLooks(); markActions(); film(); } }
 const mark = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); };
 function wear(l) { look = clean(l); $('lookName').value = look.name; apply(); }
 
@@ -185,12 +196,12 @@ const SMOKE = {rate: 64, life: 1.7, rise: .29, sway: .036, thin: .007, wide: .02
   puffs: 26, blow: .8, puffLife: 1.75, reach: .50, lift: .34, spread: .10, big: .092, puffInk: .008};      // the breath out of the hole
 const HOLE = new THREE.Vector3(0, .87, .27), paths = {}, rnd = n => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
 function pathOf(id, cig) {      // where the lit end and the hole are through a clip, and when he breathes out
-  const key = id + '|' + cig; if (paths[key]) return paths[key]; const c = clips.get(id), n = Math.ceil(c.dur * 48), g = ghost, tips = [], holes = [], dirs = [], shrink = g.main.morphTargetDictionary.hole_shrink; let out = null, held = false;
-  const tip = tipOf(cig); if (!tip) return paths[key] = {none: true};
+  const key = [id, cig, hero.carries].join('|'); if (paths[key]) return paths[key]; const g = ghost, was = g.board; g.board = hero.board; const total = g.span(id), t0 = g.carries && !isFree(id) ? -moves.up.duration : 0, n = Math.ceil((total - t0) * 48), tips = [], holes = [], dirs = [], shrink = g.main.morphTargetDictionary.hole_shrink; let out = null, held = false;
+  const tip = tipOf(cig); if (!tip) { g.board = was; return paths[key] = {none: true}; }
   const bagel = g.worn('skin', C.FILES[0].id).find(m => m.userData.part === 'bagel'), bi = bagel.geometry.attributes.skinIndex.getX(0), body = bagel.skeleton.bones[bi], hole = HOLE.clone().applyMatrix4(bagel.skeleton.boneInverses[bi]), front = HOLE.clone().add(new THREE.Vector3(0, 0, .1)).applyMatrix4(bagel.skeleton.boneInverses[bi]);
-  for (let i = 0; i <= n; i++) { g.pose(id, i / n * c.dur); g.root.updateMatrixWorld(true); tips.push(tip.at.clone().applyMatrix4(tip.bone.matrixWorld)); const h = hole.clone().applyMatrix4(body.matrixWorld); holes.push(h); dirs.push(front.clone().applyMatrix4(body.matrixWorld).sub(h).normalize()); const s = g.main.morphTargetInfluences[shrink] || 0; if (s > .8) held = true; else if (held && s < .5 && out === null) out = i / n * c.dur; }
-  const get = (a, t) => { const x = Math.min(1, Math.max(0, t / c.dur)) * n, i = Math.min(n - 1, Math.floor(x)); return a[i].clone().lerp(a[i + 1], x - i); };
-  return paths[key] = {dur: c.dur, loops: C.LOOPS.includes(id.replace(/^in\d+:/, '')), out, tip: t => get(tips, t), speed: t => get(tips, t + .04).distanceTo(get(tips, t - .04)) / .08, hole: t => get(holes, t), dir: t => get(dirs, t)};
+  for (let i = 0; i <= n; i++) { const at = t0 + i / n * (total - t0); g.pose(id, at); g.root.updateMatrixWorld(true); tips.push(tip.at.clone().applyMatrix4(tip.bone.matrixWorld)); const h = hole.clone().applyMatrix4(body.matrixWorld); holes.push(h); dirs.push(front.clone().applyMatrix4(body.matrixWorld).sub(h).normalize()); const s = g.main.morphTargetInfluences[shrink] || 0; if (s > .8) held = true; else if (held && s < .5 && out === null) out = at; } g.board = was;
+  const get = (a, t) => { const x = Math.min(1, Math.max(0, (t - t0) / (total - t0))) * n, i = Math.min(n - 1, Math.floor(x)); return a[i].clone().lerp(a[i + 1], x - i); };
+  return paths[key] = {dur: total, loops: C.LOOPS.includes(id.replace(/^in\d+:/, '')), out, tip: t => get(tips, t), speed: t => get(tips, t + .04).distanceTo(get(tips, t - .04)) / .08, hole: t => get(holes, t), dir: t => get(dirs, t)};
 }
 const tips = {}; function tipOf(cig) {      // the lit end is the one pointing away from him while he inhales
   if (cig in tips) return tips[cig]; const m = ghost.worn('cigarette', cig)[0], id = clips.has('smoke') ? 'smoke' : null; if (!m || !id) return tips[cig] = null;
@@ -206,7 +217,7 @@ class Smoke {      // three stacks of flat circles: all the ink, then all the gr
     for (const L of layers) {      // {id, t, since, until, wrapped}: only smoke that left between since and until
       const P = pathOf(L.id, cig); if (P.none) continue; const wrap = L.wrapped || P.loops, N = Math.round(P.dur * SMOKE.rate), gap = P.dur / N;
       for (let k = Math.floor(L.t / gap); ; k--) {
-        const e = k * gap, age = L.t - e; if (age > SMOKE.life) break; if (e < L.since || e > L.until) continue; const from = e < 0 && wrap ? e + P.dur : e, a = age / SMOKE.life, ph = 2 * Math.PI * Math.round(P.dur * 1.1) / P.dur * e, amp = SMOKE.sway * Math.min(1, a * 1.5), p = P.tip(from), fast = P.speed(from), calmly = Math.min(1, Math.max(0, (.8 - fast) / .5)); if (calmly < .45) continue;      // a quick hand scatters the thread
+        const e = k * gap, age = L.t - e; if (age > SMOKE.life) break; if (e < L.since || e > L.until) continue; const from = e < 0 && wrap && !L.lead ? e + P.dur : e, a = age / SMOKE.life, ph = 2 * Math.PI * Math.round(P.dur * 1.1) / P.dur * e, amp = SMOKE.sway * Math.min(1, a * 1.5), p = P.tip(from), fast = P.speed(from), calmly = Math.min(1, Math.max(0, (.8 - fast) / .5)); if (calmly < .45) continue;      // a quick hand scatters the thread
         p.y += SMOKE.rise * age * (1 - .18 * a); p.x += amp * (Math.sin(age * 2 + ph) + .35 * Math.sin(age * 15 + ph)); p.z += amp * .6 * Math.cos(age * 2 + ph); dot(p, (SMOKE.thin + (SMOKE.wide - SMOKE.thin) * a) * Math.min(1, (1 - a) * 2.6) * calmly, SMOKE.ink);
       }
       if (P.out !== null) for (let k = 0; k < SMOKE.puffs; k++) for (const e of L.wrapped ? [P.out + k / SMOKE.puffs * SMOKE.blow, P.out + k / SMOKE.puffs * SMOKE.blow - P.dur] : [P.out + k / SMOKE.puffs * SMOKE.blow]) {
@@ -260,17 +271,21 @@ function drawActions() {
   for (const [name, list] of Object.entries(g)) { box.append(el('h3', {textContent: name})); for (const c of list) { const b = el('button', {className: 'act'}, el('span', {textContent: c.label, title: c.label}), el('span', {textContent: c.dur.toFixed(1) + ' s'})); b.dataset.id = c.id; b.onclick = () => { queue = null; run(c.id); }; box.append(b); } }
   markActions();
 }
-function markActions() { document.querySelectorAll('.act').forEach(b => mark(b, b.dataset.id === cur)); $('nowName').textContent = clips.get(cur).label; $('all').textContent = queue ? 'Stop' : 'Play all'; }
-const still = () => { live = {since: -Infinity, wrapped: false}; old = null; over = 0; };      // scrubbed or stepped: show the smoke this frame would have
-function run(id, go = true) { if (go && !calm) { old = {id: cur, t: t + over, since: live.since, until: t + over, wrapped: live.wrapped}; live = {since: 0, wrapped: false}; over = 0; } else still(); fadeFrom = {id: cur, t}; fade = go && !calm ? 0 : 1; cur = id; t = 0; playing = go; markActions(); film(); ui(); }
+function markActions() { document.querySelectorAll('.act').forEach(b => { mark(b, b.dataset.id === cur); b.lastChild.textContent = hero.span(b.dataset.id).toFixed(1) + ' s'; }); $('nowName').textContent = clips.get(cur).label; $('all').textContent = queue ? 'Stop' : 'Play all'; }
+const still = () => { live = {since: -Infinity, wrapped: false, lead: false}; old = null; over = 0; };      // scrubbed or stepped: show the smoke this frame would have
+function entry(id) {      // where an action starts. If the board is on the ground now, he leaves it there when the next action needs his hand too, and picks it up first when it doesn't
+  if (!hero.carries) return 0; const g = hero.seg(cur, t); if (hero.gripped(g)) return 0; const a = moves.down.duration, u = moves.up.duration;
+  return isFree(id) ? g.mode === 'down' ? g.t : a : g.mode === 'up' ? g.t - u : -u;
+}
+function run(id, go = true) { if (go && !calm) { old = {id: cur, t: t + over, since: live.since, until: t + over, wrapped: live.wrapped, lead: live.lead}; over = 0; } else still(); const t1 = go && !calm ? entry(id) : 0; if (go && !calm) live = {since: t1, wrapped: false, lead: t1 < 0}; fadeFrom = {id: cur, t}; fade = go && !calm ? 0 : 1; cur = id; t = t1; playing = go; markActions(); film(); ui(); }
 function ui() { $('play').textContent = playing ? 'Pause' : 'Play'; }
 function film() { const c = $('film'); const [w, h] = fit(c); if (!w) return; const n = Math.max(4, Math.min(16, Math.round(w / h / .82))); c.getContext('2d').clearRect(0, 0, w, h); stripJob = {i: 0, n, w, h, id: cur}; }
 function filmStep() {      // two poses per frame, so changing clothes never stutters
   const j = stripJob; if (!j || j.id !== cur) { stripJob = null; return; } const ctx = $('film').getContext('2d'); if (!j.i || true) ghost.dress(look);
-  for (let q = 0; q < 2 && j.i < j.n; q++, j.i++) { const x0 = Math.round(j.i * j.w / j.n), cw = Math.round((j.i + 1) * j.w / j.n) - x0; const at = (j.i + .5) / j.n * clips.get(cur).dur; pathOf(cur, look.set.cigarette || C.FILES[0].id); ghost.pose(cur, at); frame(ghost.cam, cw / j.h, new THREE.Vector3(0, .80, 0), 1.72, view.deg, 1.15); gpuff.draw([{id: cur, t: at, since: -Infinity, until: Infinity}], look.set.cigarette, ghost.cam); paint(ghost.scene, ghost.cam, ctx, x0, 0, cw, j.h); }
+  for (let q = 0; q < 2 && j.i < j.n; q++, j.i++) { const x0 = Math.round(j.i * j.w / j.n), cw = Math.round((j.i + 1) * j.w / j.n) - x0; const at = (j.i + .5) / j.n * ghost.span(cur); pathOf(cur, look.set.cigarette || C.FILES[0].id); ghost.pose(cur, at); frame(ghost.cam, cw / j.h, new THREE.Vector3(0, .80, 0), 1.72, view.deg, 1.15); gpuff.draw([{id: cur, t: at, since: -Infinity, until: Infinity}], look.set.cigarette, ghost.cam); paint(ghost.scene, ghost.cam, ctx, x0, 0, cw, j.h); }
   gpuff.clear(); if (j.i >= j.n) stripJob = null;
 }
-const dur = () => clips.get(cur).dur, step = d => { playing = false; queue = null; still(); const f = clips.get(cur).frames; t = ((Math.round(t * FPS) + d + f + 1) % (f + 1)) / FPS; fade = 1; ui(); };
+const dur = () => hero.span(cur), frames = () => Math.max(1, Math.round(dur() * FPS)), step = d => { playing = false; queue = null; still(); const f = frames(); t = ((Math.round(Math.max(0, t) * FPS) + d + f + 1) % (f + 1)) / FPS; fade = 1; ui(); };
 
 // ---------- camera
 const view = {deg: 35}, canvas = $('view'), vctx = canvas.getContext('2d'), eye = new THREE.PerspectiveCamera(FOV, 1, .1, 80), orbit = new OrbitControls(eye, canvas); orbit.enablePan = false; orbit.minPolarAngle = .5; orbit.maxPolarAngle = 1.75; orbit.enableDamping = !calm;
@@ -305,7 +320,7 @@ let drag = 0; addEventListener('dragenter', e => { e.preventDefault(); drag++; d
 
 // ---------- buttons
 $('play').onclick = () => { playing = !playing; if (playing && t >= dur() - 1e-3) run(cur); ui(); }; $('prev').onclick = () => step(-1); $('nextf').onclick = () => step(1);
-$('scrub').oninput = e => { playing = false; queue = null; still(); fade = 1; t = Math.round(e.target.value / 1000 * clips.get(cur).frames) / FPS; ui(); markActions(); };
+$('scrub').oninput = e => { playing = false; queue = null; still(); fade = 1; t = Math.round(e.target.value / 1000 * frames()) / FPS; ui(); markActions(); };
 $('scrub').onkeydown = e => { const d = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1}[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); step(d); } };
 document.querySelectorAll('[data-s]').forEach(b => { mark(b, b.dataset.s === '1'); b.onclick = () => { speed = +b.dataset.s; document.querySelectorAll('[data-s]').forEach(x => mark(x, x === b)); }; });
 $('all').onclick = () => { if (queue) { queue = null; markActions(); return; } queue = [...clips.keys()].filter(k => k !== 'idle'); const n = queue.shift(); run(n); };
@@ -317,7 +332,7 @@ $('save').onclick = () => {
 };
 const any = a => a[Math.floor(Math.random() * a.length)];
 $('shuffle').onclick = () => { const l = copy(look); for (const [k, s] of Object.entries(slots)) { const o = [...s.items.keys()]; if (s.none && k !== 'cigarette') o.push(null); l.set[k] = any(o); delete l.paint[k]; if (l.set[k] && paintOf(k, l.set[k]) && Math.random() < .65) l.paint[k] = any(Object.values(C.COLOURS)); } l.back = any(Object.values(BACKS).slice(0, 4)); l.name = 'New look'; wear(l); };
-$('shot').onclick = () => { const w = 2000, asp = canvas.width / canvas.height, W = asp > 1 ? w : Math.round(w * asp), H = asp > 1 ? Math.round(w / asp) : w, c = el('canvas', {width: W, height: H}); paint(hero.scene, eye, c.getContext('2d'), 0, 0, W, H); c.toBlob(b => { const a = el('a', {href: URL.createObjectURL(b), download: `${(look.name || 'bagel boy').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${cur.replace(/^in\d+:/, '')}-${Math.round(t * FPS)}.png`}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9e3); toast('Saved a picture with a transparent background.'); }); };
+$('shot').onclick = () => { const w = 2000, asp = canvas.width / canvas.height, W = asp > 1 ? w : Math.round(w * asp), H = asp > 1 ? Math.round(w / asp) : w, c = el('canvas', {width: W, height: H}); paint(hero.scene, eye, c.getContext('2d'), 0, 0, W, H); c.toBlob(b => { const a = el('a', {href: URL.createObjectURL(b), download: `${(look.name || 'bagel boy').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${cur.replace(/^in\d+:/, '')}-${Math.round(Math.max(0, t) * FPS)}.png`}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9e3); toast('Saved a picture with a transparent background.'); }); };
 for (const [n, c] of Object.entries(BACKS)) { const b = el('button', {title: n}); b.style.background = c; b.dataset.c = c; b.setAttribute('aria-label', 'Backdrop: ' + n); b.onclick = () => { look.back = c; apply(false); }; $('backs').append(b); }
 document.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => { document.querySelectorAll('[data-tab]').forEach(x => mark(x, x === b)); document.querySelectorAll('.panel').forEach(p => p.classList.toggle('show', p.id === b.dataset.tab)); }; }); $('outfit').classList.add('show');
 addEventListener('keydown', e => { if (!booted || $('found').open || /^(INPUT|BUTTON|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox') return; if (e.key === ' ') { e.preventDefault(); $('play').click(); } if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); });
@@ -327,7 +342,7 @@ async function start() {
   if (location.protocol === 'file:') await new Promise((ok, no) => { const s = el('script', {src: 'assets/models-inline.js', onload: ok, onerror: no}); document.head.append(s); });      // opened by double click: browsers block fetch, so the two boys come from a script
   const inline = window.BOYS ? {one: window.BOYS[1], two: window.BOYS[2], ...window.BOYS} : {}, got = await Promise.allSettled(C.FILES.map(f => loader.loadAsync(inline[f.id] || f.file)));
   if (got[0].status !== 'fulfilled') throw got[0].reason; const lost = []; base = got[0].value;
-  got.forEach((r, i) => { const f = C.FILES[i]; if (r.status !== 'fulfilled') { lost.push(f.file); return; } r.value.scene.traverse(o => { if (o.isMesh) for (const m of [o.material].flat()) if (m.map) m.map.anisotropy = 8; }); addSource(f.id, f.name, r.value); for (const a of r.value.animations) if (!clips.has(a.name)) addClip(a.name, a, C.ACTIONS[a.name] || nice(a.name), C.LOOPS.includes(a.name) ? 'Loops' : 'One-offs'); });
+  got.forEach((r, i) => { const f = C.FILES[i]; if (r.status !== 'fulfilled') { lost.push(f.file); return; } r.value.scene.traverse(o => { if (o.isMesh) for (const m of [o.material].flat()) if (m.map) m.map.anisotropy = 8; }); addSource(f.id, f.name, r.value); for (const a of r.value.animations) if (C.CARRY.clips[a.name]) moves[C.CARRY.clips[a.name]] = a; else if (!clips.has(a.name)) addClip(a.name, a, C.ACTIONS[a.name] || nice(a.name), C.LOOPS.includes(a.name) ? 'Loops' : 'One-offs'); });
   for (const v of C.VARIANTS) if (sources[v.of]?.parts[v.slot]) { sources[v.id] = {id: v.id, name: v.name, parts: {[v.slot]: sources[v.of].parts[v.slot]}}; slots[v.slot].items.set(v.id, v.name); }
   const order = Object.keys(C.ACTIONS), l = [...clips.values()].sort((a, b) => (a.group > b.group) - (a.group < b.group) || (order.indexOf(a.id) + 99) % 99 - (order.indexOf(b.id) + 99) % 99); clips.clear(); l.forEach(c => clips.set(c.id, c));
   hero = new Character(); ghost = new Character(); puff = new Smoke(hero.scene); gpuff = new Smoke(ghost.scene); look = clean(read(LAST, null) || C.LOOKS[0]); $('lookName').value = look.name; booted = true; look0(35); drawLooks(); drawActions(); apply(); ui(); $('wait').hidden = true; if (lost.length) toast(`Couldn’t load ${lost.join(', ')}. ${location.protocol === 'file:' ? 'Extra files need the page to be on a web server.' : 'Check the name in outfits.js.'}`);
@@ -335,11 +350,12 @@ async function start() {
   const clock = new THREE.Clock();
   (function tick() {
     requestAnimationFrame(tick); const dt = Math.min(clock.getDelta(), .1);
-    if (playing) { t += dt * speed; if (t >= dur()) { if (queue) { if (queue.length) run(queue.shift()); else { queue = null; run('idle'); } } else if ($('loop').checked) { t %= dur(); live.since -= dur(); live.wrapped = true; } else { over = 1e-6; t = dur(); playing = false; ui(); } } } else if (over) over += dt * speed;      // stopped at the end of a one-off: he holds still, the smoke drifts on
+    if (playing) { const b = t; t += dt * speed; if (b < 0 && t >= 0) { fadeFrom = {id: cur, t: -1e-4}; fade = 0; }      // board picked up: ease into the action
+      if (t >= dur()) { if (queue) { if (queue.length) run(queue.shift()); else { queue = null; run('idle'); } } else if ($('loop').checked) { t %= dur(); live.since -= dur(); live.wrapped = true; live.lead = false; } else { over = 1e-6; t = dur(); playing = false; ui(); } } } else if (over) over += dt * speed;      // stopped at the end of a one-off: he holds still, the smoke drifts on
     if (old && playing) { old.t += dt * speed; if (old.t - old.until > 2) old = null; }
     fade = Math.min(1, fade + dt / FADE); hero.pose(cur, t, fade < 1 ? fadeFrom : null, fade); orbit.update();
     const [w, h] = fit(canvas); vctx.clearRect(0, 0, w, h); puff.draw([{id: cur, t: t + over, until: Infinity, ...live}, ...(old ? [old] : [])], look.set.cigarette, eye); paint(hero.scene, eye, vctx, 0, 0, w, h); if (stripJob) filmStep();
-    const n = clips.get(cur).frames, f = Math.min(n, Math.round(t * FPS)); $('nowFrame').textContent = innerWidth > 860 ? `frame ${f} of ${n}` : `${f}/${n}`; $('head').style.left = t / dur() * 100 + '%'; if (document.activeElement !== $('scrub') || playing) $('scrub').value = t / dur() * 1000; $('scrub').setAttribute('aria-valuetext', `Frame ${f} of ${n}`);
+    const n = frames(), at = Math.max(0, t), f = Math.min(n, Math.round(at * FPS)); $('nowFrame').textContent = innerWidth > 860 ? `frame ${f} of ${n}` : `${f}/${n}`; $('head').style.left = at / dur() * 100 + '%'; if (document.activeElement !== $('scrub') || playing) $('scrub').value = at / dur() * 1000; $('scrub').setAttribute('aria-valuetext', `Frame ${f} of ${n}`);
   })();
   window.SB = {hero, ghost, clips, slots, sources, wear, run, bring, get look() { return look; }, get cur() { return cur; }, get t() { return t; }, puff, pathOf, get busy() { return !!stripJob; }};
 }
