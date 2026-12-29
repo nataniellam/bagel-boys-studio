@@ -77,9 +77,10 @@ const addClip = (id, clip, label, group) => clips.set(id, {id, clip, label, grou
 // ---------- recolouring: only the item's own colour changes, so ink lines, laces and shading stay
 const PAINT = {vivid: [1, .73], gold: [1, .871], grey: [2, .0637], white: [3, .92], wool: [4, .174], denim: [4, .209], navy: [5, .117], blot: [7, .84], wash: [6, .061], silk: [2, .0265]}, CLEAR = new THREE.DataTexture(new Uint8Array(4), 1, 1); CLEAR.needsUpdate = true;
 function paintable(src) {
-  const m = src.clone(); m.toneMapped = false; m.userData.u = {uMode: {value: 0}, uBase: {value: 1}, uTint: {value: new THREE.Color()}, uMul: {value: new THREE.Color(1, 1, 1)}, uTop: {value: CLEAR}, uTattoo: {value: CLEAR}};
+  const m = src.clone(); m.toneMapped = false; m.userData.u = {uMode: {value: 0}, uBase: {value: 1}, uTint: {value: new THREE.Color()}, uMul: {value: new THREE.Color(1, 1, 1)}, uTop: {value: CLEAR}, uTattoo: {value: CLEAR}, uBack: {value: 0}};
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, m.userData.u);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uBack;').replace('#include <project_vertex>', '#include <project_vertex>\nif (uBack > 0.) { vec4 b = projectionMatrix * (mvPosition - vec4(0., 0., uBack, 0.)); gl_Position.z = b.z / b.w * gl_Position.w; }');      // uBack = metres further from the camera when deciding what covers what; the picture itself does not move
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform int uMode; uniform float uBase; uniform vec3 uTint; uniform vec3 uMul; uniform sampler2D uTop; uniform sampler2D uTattoo;').replace('#include <map_fragment>', `#include <map_fragment>
       #ifdef USE_MAP
       { vec4 a = texture2D(uTop, vMapUv), b = texture2D(uTattoo, vMapUv); diffuseColor.rgb = mix(mix(diffuseColor.rgb, a.rgb, a.a), b.rgb, b.a); }
@@ -142,9 +143,9 @@ class Character {
     return this.have[key] = out;
   }
   shape(look) {      // some clothes carry a body shape (body_fit): the bagel and the chain take it while they are worn
-    let f = null; for (const [slot, id] of Object.entries(look.set)) if (id) for (const m of sources[id]?.parts[slot] || []) for (let o = m; o; o = o.parent) f ??= o.userData.body_fit || null;
+    let f = null; for (const [slot, id] of ['jacket', 'apron', ...Object.keys(look.set)].map(k => [k, look.set[k]])) if (id) for (const m of sources[id]?.parts[slot] || []) for (let o = m; o; o = o.parent) f ??= o.userData.body_fit || null;
     for (const slot of ['skin', 'chain']) { const id = look.set[slot]; if (id) for (const m of this.worn(slot, id)) if (slot === 'chain' || m.userData.part === 'bagel') { m.userData.plain ??= m.geometry; m.geometry = f ? fitted(m.userData.plain, f) : m.userData.plain; } }
-    for (const [slot, s] of Object.entries(slots)) if (s.under?.[look.set[slot]]) { const k = [s.under[look.set[slot]]].flat().find(o => look.set[o]), over = k && this.worn(k, look.set[k])[0]; for (const m of this.worn(slot, look.set[slot])) { m.userData.plain ??= m.geometry; m.geometry = over ? tucked(m.userData.plain, over.geometry) : m.userData.plain; } }
+    for (const [slot, s] of Object.entries(slots)) if (s.under?.[look.set[slot]]) { const k = [s.under[look.set[slot]]].flat().find(o => look.set[o]), over = k && this.worn(k, look.set[k]).find(m => !m.userData.layer); for (const m of this.worn(slot, look.set[slot])) { m.userData.plain ??= m.geometry; m.geometry = over ? tucked(m.userData.plain, over.geometry) : m.userData.plain; } }
     for (const [slot, s] of Object.entries(slots)) if (s.hidden && look.set[slot]) { const y = Object.entries(s.hidden).find(([k]) => look.set[k])?.[1]; for (const m of this.worn(slot, look.set[slot])) { m.userData.plain ??= m.geometry; const g = s.under?.[look.set[slot]] ? m.geometry : m.userData.plain; m.geometry = y ? cropped(g, y) : g; } }
   }
   dress(look) {
@@ -158,6 +159,7 @@ class Character {
       m.visible = true; const p = paintOf(slot, id), tint = look.paint[slot];
       for (const mat of [m.material].flat()) { const u = mat.userData.u; const skin = m.userData.part === 'forehead'; u.uMode.value = tint && p && !skin ? PAINT[p][0] : 0; if (tint && p) { u.uBase.value = PAINT[p][1]; u.uTint.value.set(tint); } u.uMul.value.setRGB(1, 1, 1); if (skin && look.set.skin === 'one') u.uMul.value.copy(DARK_TO_GOLD); }
     }
+    for (const [slot, id] of Object.entries(look.set)) if (id) for (const m of this.worn(slot, id)) { const over = m.userData.part === 'leg' || slot === 'sock' || slot === 'shoe' ? 'shorts' : slot, h = Object.entries(slots[over]?.behind || {}).find(([k]) => look.set[k]); for (const mat of [m.material].flat()) if (mat.userData.u) mat.userData.u.uBack.value = h && look.set[over] ? h[1] : 0; }      // a lifted thigh never shows through a jacket: trousers, legs, socks and shoes count as further back together
     for (const m of this.worn('skin', look.set.skin)) for (const mat of [m.material].flat()) for (const k in layers) mat.userData.u[k].value = layers[k];      // paint that lies over the skin: tattoos, or the bare top of his head
   }
   act(id) { return this.acts[id] ??= this.mix.clipAction(clips.get(id)?.clip || moves[id]); }
@@ -402,7 +404,7 @@ $('save').onclick = () => {
   const temp = Object.values(l.set).some(x => x && x.startsWith('in')); toast(temp ? `Saved “${l.name}”. Its imported items only last until you close the page.` : at < 0 ? `Saved “${l.name}”.` : `Updated “${l.name}”.`);
 };
 const any = a => a[Math.floor(Math.random() * a.length)];
-$('shuffle').onclick = () => { const l = copy(look); for (const [k, s] of Object.entries(slots)) { const o = [...s.items.keys()]; if (s.none && k !== 'cigarette') o.push(null); l.set[k] = any(o); delete l.paint[k]; if (l.set[k] && paintOf(k, l.set[k]) && Math.random() < .65) l.paint[k] = any(Object.values(C.COLOURS)); } for (const [k, s] of Object.entries(slots)) if (l.set[k]) for (const o of s.swaps || []) { l.set[o] = null; delete l.paint[o]; } l.back = any(Object.values(BACKS).slice(0, 4)); l.name = 'New look'; wear(l); };
+$('shuffle').onclick = () => { const l = copy(look); for (const [k, s] of Object.entries(slots)) { const o = [...s.items.keys()]; if (s.none && k !== 'cigarette') o.push(null); l.set[k] = any(o); delete l.paint[k]; if (l.set[k] && paintOf(k, l.set[k]) && Math.random() < .65) l.paint[k] = any(Object.values(C.COLOURS)); } for (const [k, s] of Object.entries(slots)) if (l.set[k]) for (const o of s.swaps || []) { l.set[o] = null; delete l.paint[o]; } l.name = 'New look'; wear(l); };
 $('shot').onclick = () => { const w = 2000, asp = canvas.width / canvas.height, W = asp > 1 ? w : Math.round(w * asp), H = asp > 1 ? Math.round(w / asp) : w, c = el('canvas', {width: W, height: H}); paint(hero.scene, eye, c.getContext('2d'), 0, 0, W, H); c.toBlob(b => { const a = el('a', {href: URL.createObjectURL(b), download: `${(look.name || 'bagel boy').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${cur.replace(/^in\d+:/, '')}-${Math.round(Math.max(0, t) * FPS)}.png`}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9e3); toast('Saved a picture with a transparent background.'); }); };
 for (const [n, c] of Object.entries(BACKS)) { const b = el('button', {title: n}); b.style.background = c; b.dataset.c = c; b.setAttribute('aria-label', 'Backdrop: ' + n); b.onclick = () => { look.back = c; apply(false); }; $('backs').append(b); }
 document.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => { document.querySelectorAll('[data-tab]').forEach(x => mark(x, x === b)); document.querySelectorAll('.panel').forEach(p => p.classList.toggle('show', p.id === b.dataset.tab)); }; }); $('outfit').classList.add('show');
