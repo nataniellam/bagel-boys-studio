@@ -126,8 +126,9 @@ class Character {
   dress(look) {
     this.shape(look);
     this.board = look.set.skateboard ? {id: look.set.skateboard, held: !C.VARIANTS.some(v => v.id === look.set.skateboard && v.ground)} : null;
-    for (const l of Object.values(this.have)) l.forEach(m => { m.visible = false; });
-    for (const [slot, id] of Object.entries(look.set)) if (id) for (const m of this.worn(slot, id)) {
+    this.dangle = null; for (const l of Object.values(this.have)) l.forEach(m => { m.visible = false; });
+    for (const [slot, id] of Object.entries(look.set)) if (id && !(slots[slot]?.needs && !look.set[slots[slot].needs])) for (const m of this.worn(slot, id)) {
+      if (m.userData.hang) this.dangle = {slot, id, on: look.set[slots[slot].needs], spec: m.userData.hang};
       m.visible = true; const p = paintOf(slot, id), tint = look.paint[slot];
       for (const mat of [m.material].flat()) { const u = mat.userData.u; const skin = m.userData.part === 'forehead'; u.uMode.value = tint && p && !skin ? PAINT[p][0] : 0; if (tint && p) { u.uBase.value = PAINT[p][1]; u.uTint.value.set(tint); } u.uMul.value.setRGB(1, 1, 1); if (skin && look.set.skin === 'one') u.uMul.value.copy(DARK_TO_GOLD); }
     }
@@ -159,11 +160,18 @@ class Character {
     if (this.gripped(g)) { this.root.updateMatrixWorld(true); this.bones['DEF-hand_L'].matrixWorld.clone().multiply(this.inHand).decompose(m.position, m.quaternion, new THREE.Vector3()); }
     else { m.position.set(...C.CARRY.ground.at); m.quaternion.setFromEuler(new THREE.Euler(...C.CARRY.ground.turn.map(x => x * Math.PI / 180), 'YXZ')); }
   }
+  hang(a, b, k) {      // keys and the like: loose pieces on a point of the body, turned the way swingOf worked out
+    const [x, y, z, l1] = this.dangle.spec, v = i => b ? b[i].clone().lerp(a[i], k).normalize() : a[i], M = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(); this.root.updateMatrixWorld(true);
+    const at = new THREE.Vector3(x, y, z).applyMatrix4(a.inv).applyMatrix4(this.bones['DEF-body_skin'].matrixWorld);
+    this.worn(this.dangle.slot, this.dangle.id).forEach((m, i) => { Y.copy(v(i)).negate(); Z.copy(v(i + 3)); X.crossVectors(Y, Z).normalize(); Z.crossVectors(X, Y); m.quaternion.setFromRotationMatrix(M.makeBasis(X, Y, Z)); m.position.copy(at); if (i) m.position.addScaledVector(v(0), l1); });
+  }
   pose(id, t, from, k = 1) {      // show clip `id` at t seconds, optionally still fading from another pose
+    const d = this.quiet ? null : this.dangle, sw = d && swingOf(id, d)(t), sf = d && from && k < 1 ? swingOf(from.id, d)(from.t) : null;
     for (const a of Object.values(this.acts)) if (a.isRunning() || a.enabled) { a.setEffectiveWeight(0); }
     if (this.board && !this.arm[0].hq) this.grip(); const g = this.seg(id, t), f = from && k < 1 ? this.seg(from.id, from.t) : null, set = (i, time, w) => { const a = this.act(i); a.enabled = true; a.paused = false; a.play(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.time = Math.min(time, a.getClip().duration - 1e-5); a.setEffectiveWeight(w); };
     if (f && f.clip !== g.clip) set(f.clip, f.t, 1 - k); set(g.clip, g.t, f && f.clip !== g.clip ? k : 1); if (this.armed) for (const a of this.arm) { a.b.quaternion.copy(a.q); a.b.position.copy(a.p); } this.mix.update(0);
     if (this.board) this.carry(g, id, f, from?.id, k); else this.armed = false;
+    if (sw) this.hang(sw, sf, k);
     for (const l of Object.values(this.have)) for (const m of l) if (m.visible && m.userData.part === 'bagel' && m.morphTargetInfluences) for (let i = 0; i < m.morphTargetInfluences.length; i++) m.morphTargetInfluences[i] = this.main.morphTargetInfluences[i] ?? 0;
   }
 }
@@ -183,7 +191,7 @@ const fit = (c, d = Math.min(devicePixelRatio || 1, 2)) => { const w = Math.roun
 let look, hero, ghost, cur = 'idle', t = 0, playing = true, speed = 1, queue = null, fadeFrom = null, fade = 1, user = false, stripJob = null, booted = false, puff, gpuff, live = {since: -Infinity, wrapped: false}, old = null, over = 0;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; if (calm) playing = false;
 const copy = l => ({name: l.name, set: {...l.set}, paint: {...l.paint}, back: l.back}), saved = () => read(STORE, []);
-const clean = l => { const d = C.LOOKS[0], r = copy({...d, ...l, set: {...l.set}, paint: {...l.paint}}); for (const k of Object.keys(slots)) if (!(k in r.set) || r.set[k] && !slots[k].items.has(r.set[k])) r.set[k] = slots[k].none ? null : slots[k].items.has(d.set[k]) ? d.set[k] : [...slots[k].items.keys()][0]; for (const k of Object.keys(r.set)) if (!slots[k]) delete r.set[k]; return r; };
+const clean = l => { const d = C.LOOKS[0], r = copy({...d, ...l, set: {...l.set}, paint: {...l.paint}}); for (const k of Object.keys(slots)) if (!(k in r.set) && slots[k].needs && slots[k].items.has(r.set[slots[k].needs])) r.set[k] = r.set[slots[k].needs]; else if (!(k in r.set) || r.set[k] && !slots[k].items.has(r.set[k])) r.set[k] = slots[k].none ? null : slots[k].items.has(d.set[k]) ? d.set[k] : [...slots[k].items.keys()][0]; for (const k of Object.keys(r.set)) if (!slots[k]) delete r.set[k]; return r; };
 
 function apply(all = true) {
   const g = cur && clips.has(cur) ? hero.seg(cur, t) : null, had = dur(); hero.dress(look); if (g && dur() !== had) { t = g.clip === cur ? g.t + (hero.carries && isFree(cur) ? moves.down.duration : 0) : 0; fade = 1; still(); }      // the board came or went: stay on the same moment of the action
@@ -229,6 +237,41 @@ class Smoke {      // three stacks of flat circles: all the ink, then all the gr
   }
 }
 
+// ---------- things that dangle. A strap and ring (first piece) with two keys on it, each its own pendulum, resting against the cloth and the leg. Worked out once per action and kept, so scrubbing and stepping always show the same swing
+const SWING = {rate: 48, sub: 4, g: 9.8, drag: 2.2, rub: 4, with: [.5, .85, .82], most: [.55, .75, .85], ease: .3, gap: [.016, .021, .023], long: [1, .92, .68]}, swings = {};      // samples a second, steps per sample, m/s2, air drag, extra drag while touching, how much of his own movement they simply follow, sideways, up and forward (the rest makes them swing), the furthest each leans from straight down in radians, seconds to settle at either end; how far the ring and each key stay off the cloth; how long each acts, so the keys never swing as one
+function swingOf(id, d) {
+  const key = [id, d.id, d.on, hero.carries].join('|'); if (swings[key]) return swings[key];
+  const G = ghost, was = G.board, hush = G.quiet; G.board = hero.board; G.quiet = true; const V = THREE.Vector3, [ax, ay, az, L1, L2] = d.spec, total = G.span(id), lead = G.carries && !isFree(id) ? moves.up.duration : 0, loops = C.LOOPS.includes(bare(id));
+  const cloth = G.worn(slots[d.slot].needs, d.on), skel = cloth[0].skeleton, bi = skel.bones.findIndex(b => b.name === 'DEF-body_skin'), inv = skel.boneInverses[bi], bone = G.bones['DEF-body_skin'], at = new V(ax, ay, az).applyMatrix4(inv), side = Math.sign(ax) || 1;
+  const pts = [], tris = []; for (const m of [...cloth, ...G.worn('skin', C.FILES[0].id).filter(m => m.userData.part === 'leg')]) {      // the front of the cloth and of the leg near them. Outlines and linings use one single colour of the picture, so they are easy to leave out
+    const g = m.geometry, p = g.attributes.position, uv = g.attributes.uv, ix = g.index, seen = new Map(), id3 = i => { if (!seen.has(i)) { seen.set(i, pts.length); pts.push([m, i]); } return seen.get(i); };
+    for (let i = 0; i < ix.count; i += 3) { const q = [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)]; if (Math.abs(uv.getX(q[0]) - uv.getX(q[1])) + Math.abs(uv.getY(q[0]) - uv.getY(q[1])) + Math.abs(uv.getX(q[0]) - uv.getX(q[2])) + Math.abs(uv.getY(q[0]) - uv.getY(q[2])) < 1e-4) continue; const x = (p.getX(q[0]) + p.getX(q[1]) + p.getX(q[2])) / 3 * side, y = (p.getY(q[0]) + p.getY(q[1]) + p.getY(q[2])) / 3, z = (p.getZ(q[0]) + p.getZ(q[1]) + p.getZ(q[2])) / 3; if (x < -.02 || x > .27 || y < .2 || y > ay + .02 || z < -.02) continue; tris.push(q.map(id3)); }
+  }
+  const N = pts.length, take = t => { G.pose(id, t); G.root.updateMatrixWorld(true); const a = new Float32Array(N * 3 + 6), v = new V(); for (let i = 0; i < N; i++) { const [m, k] = pts[i]; m.getVertexPosition(k, v).applyMatrix4(m.matrixWorld).toArray(a, i * 3); } v.copy(at).applyMatrix4(bone.matrixWorld).toArray(a, N * 3); new V(ax, ay, az + .1).applyMatrix4(inv).applyMatrix4(bone.matrixWorld).sub(v).normalize().toArray(a, N * 3 + 3); return a; };
+  const line = (t0, t1) => { const n = Math.max(2, Math.ceil((t1 - t0) * SWING.rate)), a = []; for (let i = 0; i <= n; i++) a.push(take(Math.min(t1 - 1e-4, t0 + (t1 - t0) * i / n))); return a; }, main = line(0, total), first = lead ? line(-lead, 0) : null; G.board = was; G.quiet = hush;
+  const F = new Float32Array(N * 3 + 6), P = [new V(), new V(), new V()], O = [new V(), new V(), new V()], W = [new V(), new V(), new V()], A = new V(), a = new V(), b = new V(), c = new V(), n = new V(), e = new V(), q = new V(), best = new V(), face = new V(), dt = 1 / SWING.rate / SWING.sub, len = [L1, L2 * SWING.long[1], L2 * SWING.long[2]], hit = [0, 0, 0];
+  const push = (p, gap) => {      // how far p has to move out to clear the surface, or null when it is clear. best = which way
+    let top = -9, tz = 1; for (const [i, j, k] of tris) { a.fromArray(F, i * 3); if (Math.abs(p.x - a.x) > .06 || Math.abs(p.y - a.y) > .06) continue; b.fromArray(F, j * 3).sub(a); c.fromArray(F, k * 3).sub(a); n.crossVectors(b, c); if (n.z < 1e-9) continue; const ex = p.x - a.x, ey = p.y - a.y, u = (ex * c.y - ey * c.x) / n.z, w = (b.x * ey - b.y * ex) / n.z; if (u < -.05 || w < -.05 || u + w > 1.05) continue; const z = a.z + b.z * u + c.z * w; if (z > top) { top = z; tz = Math.max(.45, n.z / n.length()); best.copy(n).normalize(); } }
+    const z = top + gap / tz; if (z <= p.z || z - p.z > .2) return null; face.copy(best); best.set(0, 0, 1); return z - p.z; };      // the frontmost surface at that spot, so a fold in the cloth can't confuse it
+  const tie = (p, from, l) => { e.copy(p).sub(from).setLength(l); p.copy(from).add(e); }, u = new V();
+  const last = new V(), share = new V(...SWING.with), hold = (p, from, l, i) => { e.copy(p).sub(from).normalize(); const f = Math.acos(Math.max(-1, Math.min(1, -e.y))), m = SWING.most[i]; if (f > m) { const h = Math.hypot(e.x, e.z) || 1, k = Math.sin(m) / h; p.set(from.x + e.x * k * l, from.y - Math.cos(m) * l, from.z + e.z * k * l); } };
+  const go = () => {
+    A.fromArray(F, N * 3); a.copy(A).sub(last).multiply(share); last.copy(A); for (let i = 0; i < 3; i++) { P[i].add(a); O[i].add(a); } for (let i = 0; i < 3; i++) { const d0 = Math.exp(-(SWING.drag + (hit[i] ? SWING.rub : 0)) * dt), o = u.copy(P[i]); const nx = P[i].x + (P[i].x - O[i].x) * d0, ny = P[i].y + (P[i].y - O[i].y) * d0 - SWING.g * dt * dt, nz = P[i].z + (P[i].z - O[i].z) * d0; O[i].copy(o); P[i].set(nx, ny, nz); hit[i] = 0; }
+    hold(P[0], A, L1, 0); for (const i of [1, 2]) hold(P[i], P[0], len[i], i);
+    for (let r = 0; r < 3; r++) { tie(P[0], A, L1); for (const i of [1, 2]) { tie(P[i], P[0], len[i]); for (const s of [1, .5]) { u.copy(P[i]).sub(P[0]).setLength(L2 * s).add(P[0]); const x = push(u, SWING.gap[i]); if (x !== null) { P[i].addScaledVector(best, x * len[i] / (L2 * s)); O[i].z = P[i].z; W[i].addScaledVector(face, .03); hit[i] = 1; } } tie(P[i], P[0], len[i]); } for (const s of [1, .55]) { u.copy(P[0]).sub(A).multiplyScalar(s).add(A); const x = push(u, SWING.gap[0]); if (x !== null) { P[0].addScaledVector(best, x / s); O[0].z = P[0].z; W[0].addScaledVector(face, .03); hit[0] = 1; } } }
+    tie(P[0], A, L1); tie(P[1], P[0], len[1]); tie(P[2], P[0], len[2]); a.fromArray(F, N * 3 + 3); for (const w of W) w.addScaledVector(a, .02).normalize();
+  };
+  const now = () => { const r = [u.copy(P[0]).sub(A).normalize().clone(), u.copy(P[1]).sub(P[0]).normalize().clone(), u.copy(P[2]).sub(P[0]).normalize().clone(), W[0].clone(), W[1].clone(), W[2].clone()]; return r; };
+  const rest = S0 => { F.set(S0); A.fromArray(F, N * 3); last.copy(A); P[0].copy(A).y -= L1; P[1].copy(P[0]).y -= len[1]; P[2].copy(P[0]).y -= len[2]; O.forEach((o, i) => o.copy(P[i])); W.forEach(w => w.fromArray(F, N * 3 + 3)); for (let i = 0; i < 260; i++) go(); };
+  const play = S0 => { const r = [now()]; for (let i = 1; i < S0.length; i++) { for (let s = 1; s <= SWING.sub; s++) { const k = s / SWING.sub, x = S0[i - 1], y = S0[i]; for (let j = 0; j < F.length; j++) F[j] = x[j] + (y[j] - x[j]) * k; go(); } r.push(now()); }
+    for (let q = 0; q < 3; q++) { const c0 = r.slice(); for (let i = 1; i < r.length - 1; i++) r[i] = c0[i].map((v, j) => v.clone().multiplyScalar(2).add(c0[i - 1][j]).add(c0[i + 1][j]).normalize()); } return r; };      // takes the last twitches out
+  const mix = (x, y, k) => x.map((v, i) => v.clone().lerp(y[i], k).normalize()), sm = x => x * x * (3 - 2 * x), ease = Math.round(SWING.ease * SWING.rate);
+  let early = null; if (first) { rest(first[0]); early = play(first); } rest(main[0]); if (loops) play(main); const r = play(main), m = r.length - 1; let home = r[0];
+  if (!loops && clips.has('idle')) { home = swingOf('idle', d)(0); for (let i = 0; i < ease; i++) r[i] = mix(home, r[i], sm(i / ease)); } for (let i = 0; i <= ease && i < m; i++) r[m - i] = mix(home, r[m - i], sm(i / ease));      // ends the way it begins, and one-offs join up with idle
+  const get = (l, x) => { x = Math.min(1, Math.max(0, x)) * (l.length - 1); const i = Math.min(l.length - 2, Math.floor(x)); return mix(l[i], l[i + 1], x - i); };
+  return swings[key] = t => { const o = t < 0 && early ? get(early, (t + lead) / lead) : get(r, t / total); o.inv = inv; return o; };
+}
+
 // ---------- thumbnails
 function thumb(c, l, only) {      // `only` = show just that slot's item, close up
   const ctx = c.getContext('2d'); [c.width, c.height] = only ? [168, 116] : [168, 156]; ghost.dress(l); ghost.pose('idle', 0);
@@ -243,7 +286,7 @@ function thumb(c, l, only) {      // `only` = show just that slot's item, close 
 function drawSlots() {
   const box = $('slots'), focus = document.activeElement?.dataset?.k; box.replaceChildren();
   for (const [k, s] of Object.entries(slots)) {
-    if (!s.items.size) continue; const row = el('div', {className: 'slot'}), tiles = el('div', {className: 'tiles'}), id = look.set[k], p = id && paintOf(k, id);
+    if (!s.items.size || s.needs && !look.set[s.needs]) continue; const row = el('div', {className: 'slot'}), tiles = el('div', {className: 'tiles'}), id = look.set[k], p = id && paintOf(k, id);
     const h = el('h3', {}, s.label); if (k !== 'skin') { const a = el('button', {className: 'txt', textContent: 'Import'}); a.dataset.k = k + '/+'; a.setAttribute('aria-label', `Import a new item for ${s.label}`); a.onclick = () => $('file').click(); h.append(a); } row.append(h);
     const put = (i, label, body) => { const b = el('button', {className: 'tile' + (i ? '' : ' none')}, ...body, el('span', {textContent: label})); b.dataset.k = k + '/' + i; b.setAttribute('aria-label', `${s.label}: ${label}`); mark(b, id === i); b.onclick = () => { look.set[k] = i; if (look.paint[k] && !(i && paintOf(k, i))) delete look.paint[k]; apply(); }; tiles.append(b); };
     if (!s.single || s.items.size > 1) { if (s.none) put(null, 'None', []); for (const [i, label] of s.items) { const c = el('canvas'); put(i, label, [c]); const l = copy(look); l.set[k] = i; if (!paintOf(k, i)) delete l.paint[k]; try { thumb(c, l, k); } catch (e) { console.warn(e); } }
@@ -357,7 +400,7 @@ async function start() {
     const [w, h] = fit(canvas); vctx.clearRect(0, 0, w, h); puff.draw([{id: cur, t: t + over, until: Infinity, ...live}, ...(old ? [old] : [])], look.set.cigarette, eye); paint(hero.scene, eye, vctx, 0, 0, w, h); if (stripJob) filmStep();
     const n = frames(), at = Math.max(0, t), f = Math.min(n, Math.round(at * FPS)); $('nowFrame').textContent = innerWidth > 860 ? `frame ${f} of ${n}` : `${f}/${n}`; $('head').style.left = at / dur() * 100 + '%'; if (document.activeElement !== $('scrub') || playing) $('scrub').value = at / dur() * 1000; $('scrub').setAttribute('aria-valuetext', `Frame ${f} of ${n}`);
   })();
-  window.SB = {hero, ghost, clips, slots, sources, wear, run, bring, get look() { return look; }, get cur() { return cur; }, get t() { return t; }, puff, pathOf, get busy() { return !!stripJob; }};
+  window.SB = {hero, ghost, clips, slots, sources, wear, run, bring, get look() { return look; }, get cur() { return cur; }, get t() { return t; }, puff, pathOf, swingOf, get busy() { return !!stripJob; }};
 }
 $('stage').classList.add('empty'); start().then(() => $('stage').classList.remove('empty')).catch(e => { console.error(e); $('wait').textContent = 'The Bagel Boys couldn’t load. Check your internet connection, then reload the page.'; });
 </script>

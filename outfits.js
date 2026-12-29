@@ -12,7 +12,7 @@ window.STUDIO = {
     // {id: 'jacket', name: 'Varsity jacket', file: 'assets/jacket.glb'},
   ],
   // Item names. Without one, an item takes the name of its file.
-  ITEMS: {'skin/one': 'Golden', 'skin/two': 'Dark', 'cap/one': 'Forwards', 'cap/two': 'Backwards', 'shoe/one': 'Low-top', 'shoe/two': 'Shell toe', 'chain/two': 'Bead chain', 'cigarette/one': 'Lit', 'cap/skater': 'Beanie', 'shorts/skater': 'Cut-offs', 'bands/skater': 'Skater', 'skateboard/skater': 'Under arm'},
+  ITEMS: {'skin/one': 'Golden', 'skin/two': 'Dark', 'cap/one': 'Forwards', 'cap/two': 'Backwards', 'shoe/one': 'Low-top', 'shoe/two': 'Shell toe', 'chain/two': 'Bead chain', 'cigarette/one': 'Lit', 'cap/skater': 'Beanie', 'shorts/skater': 'Cut-offs', 'keys/skater': 'On the belt', 'bands/skater': 'Skater', 'skateboard/skater': 'Under arm'},
   HIDE: ['cigarette/two', 'sock/two'],                    // the same as the first one
   // Slots in order. paint = the items that offer colours, and which part of their picture a colour replaces: vivid, grey, gold or white. own = the original colour.
   SLOTS: {
@@ -20,6 +20,7 @@ window.STUDIO = {
     cap: {label: 'Cap', none: true, paint: {one: 'grey', two: 'grey', skater: 'wool'}, own: {one: '#4a484a', two: '#4a484a', skater: '#74664c'}},
     chain: {label: 'Chain', none: true, paint: {two: 'gold'}, own: '#f0ba26'},
     shorts: {label: 'Shorts', none: true, paint: {skater: 'denim'}, own: '#7e6844'},
+    keys: {label: 'Keys', none: true, needs: 'shorts'},      // needs = only while something is worn in that slot. A piece with a `hang` note from Blender swings by itself
     bands: {label: 'Wristbands', none: true},
     shoe: {label: 'Sneakers', paint: {one: 'vivid', two: 'grey'}, own: {one: '#de241a', two: '#444445'}},
     sock: {label: 'Socks', paint: {one: 'white'}, own: '#f6f4ef', single: true},
@@ -36,7 +37,7 @@ window.STUDIO = {
   LOOKS: [
     {name: 'Bagel Boy', set: {skin: 'one', cap: 'one', chain: null, shoe: 'one', sock: 'one', cigarette: 'one'}, paint: {}, back: '#f7be1f'},
     {name: 'Bagel Boy 2', set: {skin: 'two', cap: 'two', chain: 'two', shoe: 'two', sock: 'one', cigarette: 'one'}, paint: {}, back: '#f0392b'},
-    {name: 'Skater', set: {skin: 'one', cap: 'skater', chain: null, shorts: 'skater', bands: 'skater', shoe: 'one', sock: 'one', skateboard: 'skater', cigarette: 'one'}, paint: {}, back: '#d1ddd3'},
+    {name: 'Skater', set: {skin: 'one', cap: 'skater', chain: null, shorts: 'skater', keys: 'skater', bands: 'skater', shoe: 'one', sock: 'one', skateboard: 'skater', cigarette: 'one'}, paint: {}, back: '#d1ddd3'},
   ],
   ACTIONS: {idle: 'Idle', idle_look: 'Look round', walk: 'Walk', smoke: 'Smoke', talk: 'Talk', wave: 'Wave', point: 'Point', thumbs_up: 'Thumbs up', shrug: 'Shrug', surprised: 'Surprised', impatient: 'Impatient', celebrate: 'Celebrate'},
   LOOPS: ['idle', 'walk', 'talk', 'impatient'],
