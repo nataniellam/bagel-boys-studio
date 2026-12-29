@@ -8,7 +8,7 @@
 <link rel="icon" href="assets/icon.png" type="image/png">
 <link rel="preconnect" href="https://api.fontshare.com"><link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
 <link href="https://api.fontshare.com/v2/css?f[]=chillax@400,500,600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="studio.css?v=d16b07e9">
+<link rel="stylesheet" href="studio.css?v=04ddb341">
 <script src="outfits.js?v=82428901"></script>
 <script src="lines.js?v=531cddce"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
@@ -33,7 +33,7 @@
       <div class="views seg" role="group" aria-label="Camera"><button data-view="0">Front</button><button data-view="35" aria-label="Three-quarter"><span class="long">Three-quarter</span><span class="short">¾</span></button><button data-view="90">Side</button><button data-view="180">Back</button></div>
       <button class="btn" id="home" hidden>Reset positions</button>
       <div class="stagebar"><div class="seg" role="group" aria-label="Show"><button data-show="both">Both</button><button data-show="one">One</button></div><button class="btn" id="backBtn" aria-label="Background" aria-expanded="false" aria-controls="back"><i id="dot"></i><span class="long">Background</span></button></div>
-      <div class="back" id="back" role="group" aria-label="Background" hidden><h3>Colour</h3><div class="sw" id="backs"><label title="Any colour"><b>+</b><input type="color" id="anyBack" aria-label="Background: any colour"></label></div><h3>Picture</h3><div class="pics"><button id="usePic" class="pic" aria-label="Use your picture" hidden></button><button class="btn" id="addPic">Upload picture</button><button class="txt" id="noPic" hidden>Remove</button></div><p>It stays in this browser and isn’t sent anywhere.</p><input type="file" id="picture" accept="image/*" hidden></div>
+      <div class="back" id="back" role="group" aria-label="Background" hidden><h3>Colour</h3><div class="sw" id="backs"><label title="Any colour"><b>+</b><input type="color" id="anyBack" aria-label="Background: any colour"></label></div><h3>Scene</h3><div class="pics" id="sets"></div><h3>Picture</h3><div class="pics"><button id="usePic" class="pic" aria-label="Use your picture" hidden></button><button class="btn" id="addPic">Upload picture</button><button class="txt" id="noPic" hidden>Remove</button></div><p>It stays in this browser and isn’t sent anywhere.</p><input type="file" id="picture" accept="image/*" hidden></div>
     </div>
     <div class="time" id="time">
       <div class="play"><button class="btn main" id="play">Pause</button><button class="btn step" id="prev" aria-label="Back one frame">‹</button><button class="btn step" id="nextf" aria-label="Forward one frame">›</button>
@@ -260,7 +260,7 @@ function paintAll(list, ctx, x, y, w, h) {
   const s = R.domElement; if (s.width < w || s.height < h) R.setSize(Math.max(s.width, w), Math.max(s.height, h), false);
   R.setViewport(0, 0, w, h); R.setScissor(0, 0, w, h); R.clear(); for (const [scene, cam] of list) R.render(scene, cam); ctx.drawImage(s, 0, s.height - h, w, h, x, y, w, h);
 }
-function frame(cam, asp, mid, tall, deg = 0, wide = 0) { cam.aspect = asp; const t = Math.max(tall, wide / asp), d = t / 2 / Math.tan(FOV * Math.PI / 360), a = -deg * Math.PI / 180; cam.position.set(mid.x + Math.sin(a) * d * -1, mid.y + d * .06, mid.z + Math.cos(a) * d); cam.lookAt(mid); cam.updateProjectionMatrix(); }
+function frame(cam, asp, mid, tall, deg = 0, wide = 0) { cam.aspect = asp; const t = Math.max(tall, wide / asp), d = t / 2 / Math.tan(cam.fov * Math.PI / 360), a = -deg * Math.PI / 180; cam.position.set(mid.x + Math.sin(a) * d * -1, mid.y + d * .06, mid.z + Math.cos(a) * d); cam.lookAt(mid); cam.updateProjectionMatrix(); }
 const fit = (c, d = Math.min(devicePixelRatio || 1, 2)) => { const w = Math.round(c.clientWidth * d), h = Math.round(c.clientHeight * d); if (w && h && (c.width !== w || c.height !== h)) { c.width = w; c.height = h; } return [c.width, c.height]; };
 
 // ---------- state
@@ -490,15 +490,15 @@ document.querySelectorAll('[data-row]').forEach(b => { b.onclick = () => select(
 // ---------- camera. One camera looks at the whole stage; dragging moves it, never the boys
 const view = {deg: 0}, canvas = $('view'), vctx = canvas.getContext('2d'), eye = new THREE.PerspectiveCamera(FOV, 1, .1, 80), orbit = new OrbitControls(eye, canvas); orbit.enablePan = false; orbit.minPolarAngle = .5; orbit.maxPolarAngle = 1.6; orbit.enableDamping = !calm;
 const TALL = 2.04, REACH = 1.07; function look0(deg) {      // everyone on stage in the picture, with room for their arms
-  const a = (canvas.clientWidth || 1) / (canvas.clientHeight || 1), r = deg * Math.PI / 180, P = onStage().map(i => scene.place[i]), mid = k => (Math.min(...P.map(p => p[k])) + Math.max(...P.map(p => p[k]))) / 2, across = P.map(p => p.x * Math.cos(r) - p.z * Math.sin(r)); orbit.target.set(mid('x'), .84, mid('z'));
-  frame(eye, a, orbit.target, duo ? TALL + .1 : TALL, deg, duo ? Math.max(...across) - Math.min(...across) + REACH * 2 : 1.45); orbit.minDistance = 3; orbit.maxDistance = 40; orbit.update(); view.deg = deg; markView(deg); }
+  const a = (canvas.clientWidth || 1) / (canvas.clientHeight || 1), r = deg * Math.PI / 180, P = onStage().map(i => scene.place[i]), mid = k => (Math.min(...P.map(p => p[k])) + Math.max(...P.map(p => p[k]))) / 2, across = P.map(p => p.x * Math.cos(r) - p.z * Math.sin(r)); orbit.target.set(mid('x'), room() ? ROOM.mid : .84, mid('z')); eye.fov = room() ? LENS : FOV;
+  frame(eye, a, orbit.target, room() ? ROOM.tall : duo ? TALL + .1 : TALL, deg, duo ? Math.max(...across) - Math.min(...across) + REACH * 2 : 1.45); orbit.minDistance = 3; orbit.maxDistance = 40; orbit.update(); view.deg = deg; markView(deg); }
 function markView(deg) { document.querySelectorAll('[data-view]').forEach(b => mark(b, +b.dataset.view === deg)); }
 orbit.addEventListener('start', () => { user = true; }); orbit.addEventListener('end', () => { const p = eye.position.clone().sub(orbit.target); view.deg = Math.atan2(p.x, p.z) * 180 / Math.PI; }); orbit.addEventListener('change', () => { if (user && Math.abs(Math.atan2(eye.position.x - orbit.target.x, eye.position.z - orbit.target.z) * 180 / Math.PI - view.deg) > .5) markView(null); });
 document.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => { user = false; look0(+b.dataset.view); }; });
 const cams = BOYS.map(() => new THREE.PerspectiveCamera()), spot = new THREE.Matrix4(), spotQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), at3 = new THREE.Vector3();
 function camOf(i) {      // the same camera as seen from his spot, so each boy keeps his own simple world while they share one stage
   const c = cams[i], p = scene.place[i]; eye.updateMatrixWorld(); spotQ.setFromAxisAngle(UP, p.r * Math.PI / 180); spot.makeRotationFromQuaternion(spotQ).setPosition(p.x, 0, p.z).invert(); c.near = eye.near; c.far = eye.far; c.projectionMatrix.copy(eye.projectionMatrix); c.projectionMatrixInverse.copy(eye.projectionMatrixInverse); c.position.copy(eye.position).applyMatrix4(spot); c.quaternion.copy(spotQ.invert()).multiply(eye.quaternion); c.updateMatrixWorld(); return c; }
-const far = i => at3.set(scene.place[i].x, .84, scene.place[i].z).distanceTo(eye.position), backFirst = () => onStage().sort((a, b) => far(b) - far(a)), perMetre = (d = eye.position.distanceTo(orbit.target)) => (canvas.clientHeight || 1) / (2 * d * Math.tan(FOV * Math.PI / 360));
+const far = i => at3.set(scene.place[i].x, .84, scene.place[i].z).distanceTo(eye.position), backFirst = () => onStage().sort((a, b) => far(b) - far(a)), perMetre = (d = eye.position.distanceTo(orbit.target)) => (canvas.clientHeight || 1) / (2 * d * Math.tan(eye.fov * Math.PI / 360));
 const onScreen = (i, y = .84) => { at3.set(scene.place[i].x, y, scene.place[i].z).project(eye); return [(at3.x + 1) / 2 * canvas.clientWidth, (1 - at3.y) / 2 * canvas.clientHeight]; };
 
 // ---------- moving and turning a boy
@@ -533,9 +533,9 @@ let down = null; canvas.addEventListener('pointerdown', e => { down = [e.clientX
 const BACK = 'bagelboys-back', back = {color: BACKS.Sage, pic: false, ...read(BACK, {})}, pic = {img: null, url: ''};
 const shelf = f => new Promise((ok, no) => { const q = indexedDB.open('bagelboys', 1); q.onupgradeneeded = () => q.result.createObjectStore('files'); q.onerror = () => no(q.error); q.onsuccess = () => { const d = q.result, x = d.transaction('files', 'readwrite'), g = f(x.objectStore('files')); x.oncomplete = () => { ok(g.result); d.close(); }; x.onerror = () => no(x.error); }; });
 function setBack(c = {}) {
-  Object.assign(back, c); if (!pic.img) back.pic = false; write(BACK, back); const st = $('stage').style; st.backgroundColor = back.color; st.backgroundImage = back.pic ? `url("${pic.url}")` : 'none'; const own = !Object.values(BACKS).includes(back.color), lab = $('anyBack').parentNode;
-  document.querySelectorAll('#backs button').forEach(b => mark(b, !back.pic && b.dataset.c === back.color)); lab.classList.toggle('on', own && !back.pic); lab.style.background = own ? back.color : ''; lab.firstChild.textContent = own ? '' : '+'; $('anyBack').value = back.color;
-  $('dot').style.background = back.pic ? `center/cover url("${pic.url}")` : back.color; $('usePic').hidden = $('noPic').hidden = !pic.img; $('usePic').style.backgroundImage = pic.img ? `url("${pic.url}")` : ''; mark($('usePic'), back.pic); $('addPic').textContent = pic.img ? 'Change' : 'Upload picture';
+  if (Object.keys(c).length && !('set' in c)) back.set = null; Object.assign(back, c); if (!SETS[back.set]) back.set = null; if (!pic.img) back.pic = false; write(BACK, back); const st = $('stage').style; st.backgroundColor = back.color; st.backgroundImage = back.pic ? `url("${pic.url}")` : 'none'; const own = !Object.values(BACKS).includes(back.color), lab = $('anyBack').parentNode;
+  document.querySelectorAll('#backs button').forEach(b => mark(b, !back.set && !back.pic && b.dataset.c === back.color)); lab.classList.toggle('on', own && !back.pic); lab.style.background = own ? back.color : ''; lab.firstChild.textContent = own ? '' : '+'; $('anyBack').value = back.color;
+  $('dot').style.background = back.pic ? `center/cover url("${pic.url}")` : back.color; $('usePic').hidden = $('noPic').hidden = !pic.img; $('usePic').style.backgroundImage = pic.img ? `url("${pic.url}")` : ''; mark($('usePic'), back.pic); $('addPic').textContent = pic.img ? 'Change' : 'Upload picture'; enter();
 }
 async function hang(blob) { const url = URL.createObjectURL(blob), img = new Image(); img.src = url; try { await img.decode(); } catch (e) { URL.revokeObjectURL(url); throw e; } if (pic.url) URL.revokeObjectURL(pic.url); pic.img = img; pic.url = url; }
 async function setPicture(file) {
@@ -588,12 +588,32 @@ $('shot').onclick = () => { $('snap').returnValue = ''; $('snap').showModal(); }
 $('snap').addEventListener('close', () => {
   const how = $('snap').returnValue; if (how !== 'back' && how !== 'clear') return; const w = 2000, asp = canvas.width / canvas.height, W = asp > 1 ? w : Math.round(w * asp), H = asp > 1 ? Math.round(w / asp) : w, c = el('canvas', {width: W, height: H}), x = c.getContext('2d');
   if (how === 'back') backdrop(x, W, H);
-  paintAll(backFirst().map(i => as(i, () => [hero.scene, camOf(i)])), x, 0, 0, W, H); const name = `${duo ? 'bagel boys' : look.name || 'bagel boy'} ${Math.round(T * FPS)}`;
+  paintAll([...(how === 'back' ? behind() : []), ...backFirst().map(i => as(i, () => [hero.scene, camOf(i)]))], x, 0, 0, W, H); const name = `${duo ? 'bagel boys' : look.name || 'bagel boy'} ${Math.round(T * FPS)}`;
   c.toBlob(b => { const a = el('a', {href: URL.createObjectURL(b), download: name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.png'}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9e3); toast(how === 'back' ? 'Saved a picture with the background.' : 'Saved a picture with a transparent background.'); });
 });
 document.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => { document.querySelectorAll('[data-tab]').forEach(x => mark(x, x === b)); document.querySelectorAll('.panel').forEach(p => p.classList.toggle('show', p.id === b.dataset.tab)); document.body.classList.toggle('acting', b.dataset.tab === 'moves'); drawTracks(); }; }); $('outfit').classList.add('show');
 // ---------- saving a video. Every frame is drawn from the timeline and packed into an MP4 here in the browser, so it never drops a frame and nothing is uploaded
 const MUXER = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.min.mjs', SIZES = {wide: [16 / 9, 1], tall: [1, 16 / 9], square: [1, 1]}, RATES = {1080: 9e6, 1440: 16e6, 2160: 34e6}, RATE = 48000; let filming = null;      // filming = {stop} while a video is being made: the stage waits
+// ---------- scenes: a place to stand in. The room is drawn first, by the same camera, so the boys really stand in it and things in front of them cover them
+const SETS = {punggol: {name: 'Punggol', file: 'assets/scene-punggol.glb'}}, LENS = 26, ROOM = {tall: 3.2, mid: 1.36}, rooms = {};      // a wider lens than on a plain background, or the room would look flat
+const INSIDE = {back: c => c.z > -1.5, left: c => c.x > -3.9, right: c => c.x < 3.2, front: c => c.z < 5, top: c => c.y < 3.4, floor: () => true};      // a side is only drawn while the camera is on the inner side of it
+const room = () => rooms[back.set]?.scene ? rooms[back.set] : null;
+async function openRoom(id) {
+  if (rooms[id]) return rooms[id].wait; const r = rooms[id] = {}; return r.wait = (async () => {
+    if (location.protocol === 'file:' && !window.SETS) await new Promise((ok, no) => document.head.append(el('script', {src: 'assets/scenes-inline.js', onload: ok, onerror: no})));
+    const g = await loader.loadAsync(window.SETS?.[id] || SETS[id].file), s = new THREE.Scene(); r.sides = {};
+    for (const m of [...g.scene.children]) { const side = m.name.split('_')[0], o = m.material, see = /net/.test(o.name); if (o.map) o.map.anisotropy = 8; m.material = new THREE.MeshBasicMaterial({map: o.map, vertexColors: !!m.geometry.attributes.color, side: o.side, transparent: false, alphaTest: see ? .45 : 0, toneMapped: false}); (r.sides[side] ??= new THREE.Group()).add(m); }
+    s.add(...Object.values(r.sides)); r.under = BOYS.map(() => { const m = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({color: '#14110f', transparent: true, opacity: .34, depthWrite: false})); m.rotation.x = -Math.PI / 2; m.scale.set(.46, .3, 1); m.position.y = .006; s.add(m); return m; }); r.scene = s;
+  })().catch(e => { delete rooms[id]; throw e; });
+}
+function behind() {      // what is drawn before the boys
+  const r = room(); if (!r) return []; for (const k in r.sides) r.sides[k].visible = INSIDE[k]?.(eye.position) ?? true; const on = onStage(); r.under.forEach((m, i) => { const p = scene.place[i]; m.visible = on.includes(i); m.position.x = p.x; m.position.z = p.z; m.rotation.z = p.r * Math.PI / 180; }); return [[r.scene, eye]];
+}
+let stood = null; function enter() {      // called whenever the background changes
+  const id = back.set, now = () => { const k = room() ? id : null; if (k !== stood) { stood = k; user = false; look0(view.deg); } document.querySelectorAll('#sets button').forEach(b => mark(b, b.dataset.set === back.set)); };
+  if (id && !room()) openRoom(id).then(() => { if (back.set === id) now(); }, e => { console.error(e); back.set = null; setBack(); toast(`Couldn’t load ${SETS[id].name}.`); }); now();
+}
+for (const [id, s] of Object.entries(SETS)) { const b = el('button', {className: 'btn', textContent: s.name}); b.dataset.set = id; b.onclick = () => setBack({set: id, pic: false}); $('sets').append(b); }
 function backdrop(x, W, H) { x.fillStyle = back.color; x.fillRect(0, 0, W, H); if (back.pic) { const p = pic.img, k = Math.max(W / p.naturalWidth, H / p.naturalHeight), a = p.naturalWidth * k, b = p.naturalHeight * k; x.drawImage(p, (W - a) / 2, (H - b) / 2, a, b); } }
 function bubble(x, i, text, W, H, both) {      // the same speech bubble as on the stage, above his head
   const f = Math.round(Math.min(W, H) * .034), most = Math.min(f * 24, W * (both ? .46 : .86)); x.font = `500 ${f}px Chillax, system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
@@ -603,11 +623,11 @@ function bubble(x, i, text, W, H, both) {      // the same speech bubble as on t
   x.fillStyle = '#14110f'; rows.forEach((r, n) => x.fillText(r, cx, y + f * .5 + f * 1.35 * (n + .5)));
 }
 function zoomFor(a) {      // how much further back (or closer) the camera goes so the picture fits another shape. A zoom chosen by hand is kept
-  const v = eye.position.clone().sub(orbit.target), high = 2 * v.length() * Math.tan(FOV * Math.PI / 360), r = Math.atan2(v.x, v.z), across = onStage().map(i => scene.place[i].x * Math.cos(r) - scene.place[i].z * Math.sin(r)), need = (Math.max(...across) - Math.min(...across) + REACH * 2) / (high * a);
-  return user ? Math.max(1, Math.min(eye.aspect / a, need)) : Math.max(2.6 / high, need); }
+  const v = eye.position.clone().sub(orbit.target), high = 2 * v.length() * Math.tan(eye.fov * Math.PI / 360), r = Math.atan2(v.x, v.z), across = onStage().map(i => scene.place[i].x * Math.cos(r) - scene.place[i].z * Math.sin(r)), need = (Math.max(...across) - Math.min(...across) + REACH * 2) / (high * a);
+  return user ? Math.max(1, Math.min(eye.aspect / a, need)) : Math.max((room() ? ROOM.tall : 2.6) / high, need); }
 function filmFrame(x, time, W, H, words) {      // one finished frame, seen from the camera on the stage
   const was = [eye.position.clone(), eye.aspect, wrapped], a = W / H; wrapped = false; eye.position.sub(orbit.target).multiplyScalar(zoomFor(a)).add(orbit.target); eye.aspect = a; eye.updateProjectionMatrix(); eye.updateMatrixWorld();
-  try { backdrop(x, W, H); const on = backFirst(), list = on.map(i => { const cam = camOf(i); return as(i, () => { const p = bodyAt(time); hero.pose(p.id, p.t, p.from, p.k, lipsAt(time)); puff.draw(smokeAt(time), look.set.cigarette, cam); return [hero.scene, cam]; }); }); paintAll(list, x, 0, 0, W, H); if (words) for (const i of on) { const l = as(i, () => lipsAt(time)); if (l && l.u < l.line.len) bubble(x, i, l.line.text, W, H, on.length > 1); } }
+  try { backdrop(x, W, H); const on = backFirst(), list = on.map(i => { const cam = camOf(i); return as(i, () => { const p = bodyAt(time); hero.pose(p.id, p.t, p.from, p.k, lipsAt(time)); puff.draw(smokeAt(time), look.set.cigarette, cam); return [hero.scene, cam]; }); }); paintAll([...behind(), ...list], x, 0, 0, W, H); if (words) for (const i of on) { const l = as(i, () => lipsAt(time)); if (l && l.u < l.line.len) bubble(x, i, l.line.text, W, H, on.length > 1); } }
   finally { eye.position.copy(was[0]); eye.aspect = was[1]; wrapped = was[2]; eye.updateProjectionMatrix(); eye.updateMatrixWorld(); }
 }
 async function soundtrack(secs) {      // the lines, mixed at the moments they are said
@@ -666,7 +686,7 @@ async function start() {
     const [w, h] = fit(canvas), wide = canvas.clientWidth, xs = {}, list = []; for (const i of on) { const cam = camOf(i); as(i, () => { show1(dt); list.push([hero.scene, cam]); }); xs[i] = onScreen(i)[0]; }
     if (on.length > 1) { const [a, b] = [0, 1].sort((p, q) => xs[p] - xs[q]), W = i => BOYS[i].tag.offsetWidth / 2, need = W(a) + W(b) + 6 - (xs[b] - xs[a]); if (need > 0) { xs[a] -= need / 2; xs[b] += need / 2; } const l = W(a) + 8 - xs[a], r = xs[b] - (wide - W(b) - 8); if (l > 0) { xs[a] += l; xs[b] = Math.max(xs[b], xs[a] + W(a) + W(b) + 6); } if (r > 0) { xs[b] -= r; xs[a] = Math.min(xs[a], xs[b] - W(a) - W(b) - 6); } }      // the two name buttons never cover each other
     BOYS.forEach((b, i) => { const here = on.includes(i); b.tag.hidden = !here; if (here) { b.tag.style.left = b.say.style.left = xs[i] + 'px'; const s = b.say.offsetWidth / 2 + 8; b.say.style.left = Math.max(s, Math.min(wide - s, xs[i])) + 'px'; } else b.say.classList.remove('on'); });
-    vctx.clearRect(0, 0, w, h); paintAll(list, vctx, 0, 0, w, h);
+    vctx.clearRect(0, 0, w, h); paintAll([...behind(), ...list], vctx, 0, 0, w, h);
     const f = Math.round(T * FPS); $('nowTime').textContent = `${T.toFixed(1)} / ${total().toFixed(1)}${innerWidth > 1100 ? " s" : ""}`; $('nowFrame').textContent = `frame ${f}`; $('head').style.left = T * px + 'px'; $('scrub').value = T * 1000; $('scrub').setAttribute('aria-valuetext', `${T.toFixed(1)} seconds, frame ${f}`);
     if (playing && !dragging && lanes.offsetWidth > area.clientWidth) { const x = T * px; if (x > area.scrollLeft + area.clientWidth - 24 || x < area.scrollLeft) area.scrollLeft = Math.max(0, x - 40); }
   })();
