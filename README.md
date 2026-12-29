@@ -42,3 +42,7 @@ Clothes must use the Bagel Boy skeleton and a mesh name such as `bagelboy_jacket
 ## Lines for Talk
 
 `lines.js` lists what they can say and which mouth shape he makes when. The recordings are in `assets/voice/`.
+
+## After changing studio.css, outfits.js or lines.js
+
+Browsers keep these files for ten minutes, so `index.html` links them with a code, such as `studio.css?v=1a2b3c4d`. Change the code whenever the file changes, or visitors can get the new page with the old styles.
