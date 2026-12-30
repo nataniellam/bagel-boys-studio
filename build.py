@@ -1,4 +1,4 @@
-"""Puts the pages together from src/. Run: python3 build.py   (add --assets after a model, room or voice file changes, --dishes after a dish photo changes)
+"""Puts the pages together from src/. Run: python3 build.py   (add --assets after a model, room or voice file changes, --dishes after a dish photo changes, --photos after a photo changes)
 
 src/shared/  the characters: outfits, colours, poses, smoke, keys, talking. Every page gets the same copy.
 src/video/   the video studio only.
@@ -57,6 +57,12 @@ def dishes():
     open('assets/dishes-inline.js', 'w').write('window.DISHES = ' + json.dumps(photos) + ';\n'); print('packed', len(photos), 'dish photos')
 
 
+def photos():
+    """The crew, shop and food photos, for the same reason. Their names are in PHOTOS in src/posters/2-photos.js."""
+    found = {'photo-' + os.path.basename(f)[:-5]: b64(f, 'image/webp') for f in sorted(glob.glob('assets/photos/*.webp'))}
+    open('assets/photos-inline.js', 'w').write('window.PHOTOS = ' + json.dumps(found) + ';\n'); print('packed', len(found), 'photos')
+
+
 def build(out, page, parts):
     code = ''.join(open('src/' + p).read() for p in parts)
     with tempfile.NamedTemporaryFile('w', suffix='.mjs', delete=False) as f:
@@ -75,5 +81,7 @@ if '--assets' in sys.argv:
     assets()
 if '--dishes' in sys.argv:
     dishes()
+if '--photos' in sys.argv:
+    photos()
 for out, (page, parts) in PAGES.items():
     build(out, page, parts)

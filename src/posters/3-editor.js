@@ -25,6 +25,7 @@ function tidy(d) {      // fill in what an item leaves out, and give everything 
 
 class Words extends fabric.Textbox {      // words with a rough, inked edge. Only the drawing is roughened, so they can still be typed into
   static type = 'Words';
+  drawCacheOnCanvas(ctx) { for (let n = this.shadow ? 3 : 1; n--;) { ctx.save(); super.drawCacheOnCanvas(ctx); ctx.restore(); } }      // a glow is laid down three times, or it would be too weak on a photo
   drawObject(ctx, clip, o) {
     super.drawObject(ctx, clip, o); if (ctx !== this._cacheContext || !doc?.rough || !this.text.trim()) return; const {width: w, height: h} = ctx.canvas, z = o.zoomX, d = ctx.getImageData(0, 0, w, h).data, q = new Float32Array(w * h); for (let i = 0; i < q.length; i++) q[i] = d[i * 4 + 3] / 255;
     const amp = Math.min(doc.rough * 3.4, this.fontSize * .012), c = stamp(soften(shake(q, w, h, amp, Math.min(6, this.fontSize * .1), z, o.cacheTranslationX, o.cacheTranslationY), w, h, Math.max(.45, .5 * z)), w, h, .5, this.fill);
@@ -36,10 +37,11 @@ const turned = (x, y, deg) => { const a = deg * Math.PI / 180; return [x * Math.
 function show(i, quick) {      // make what is on the canvas match the item
   let o = objs.get(i.k); if (!o) {
     o = i.type === 'text' ? new Words('', {originX: 'center', originY: 'top', splitByGrapheme: false}) : new fabric.FabricImage(sheet(1, 1)[0], {originX: 'center', originY: 'center', objectCaching: false});
-    o.k = i.k; o.set({borderColor: '#2f6bff', cornerColor: '#fff', cornerStrokeColor: '#2f6bff', cornerSize: 13, touchCornerSize: 30, transparentCorners: false, borderScaleFactor: 2, padding: i.type === 'text' ? 0 : 2, lockScalingFlip: true, editingBorderColor: '#2f6bff', cursorColor: '#2f6bff', selectionColor: 'rgb(47 107 255/.3)'}); { const side = i.type === 'text' || i.type === 'shape', up = i.type === 'shape'; o.setControlsVisibility({mt: up, mb: up, ml: side, mr: side}); }; objs.set(i.k, o); cv.add(o);
+    o.k = i.k; o.set({borderColor: '#2f6bff', cornerColor: '#fff', cornerStrokeColor: '#2f6bff', cornerSize: 13, touchCornerSize: 30, transparentCorners: false, borderScaleFactor: 2, padding: i.type === 'text' ? 0 : 2, lockScalingFlip: true, editingBorderColor: '#2f6bff', cursorColor: '#2f6bff', selectionColor: 'rgb(47 107 255/.3)'}); { const up = i.type === 'shape' || i.type === 'photo', side = up || i.type === 'text'; o.setControlsVisibility({mt: up, mb: up, ml: side, mr: side}); }; objs.set(i.k, o); cv.add(o);
   }
-  if (i.type === 'text') { const f = fontOf(i), s = caps(i, i.text); o.set({fontFamily: f.family, fontWeight: f.weight, fontSize: i.size, width: i.w, textAlign: i.align, charSpacing: i.track, lineHeight: i.lead, fill: i.color, left: i.x, top: i.y, angle: i.rot, scaleX: 1, scaleY: 1}); if (o.text !== s) { o.set('text', s); if (o.isEditing && o.hiddenTextarea) o.hiddenTextarea.value = s; } o.initDimensions(); o.dirty = true; }
+  if (i.type === 'text') { const f = fontOf(i), s = caps(i, i.text); o.set({fontFamily: f.family, fontWeight: f.weight, fontSize: i.size, width: i.w, textAlign: i.align, charSpacing: i.track, lineHeight: i.lead, fill: i.color, left: i.x, top: i.y, angle: i.rot, scaleX: 1, scaleY: 1, shadow: i.glow ? new fabric.Shadow({color: 'rgba(0,0,0,.95)', blur: 26}) : null}); if (o.text !== s) { o.set('text', s); if (o.isEditing && o.hiddenTextarea) o.hiddenTextarea.value = s; } o.initDimensions(); o.dirty = true; }
   else if (i.type === 'shape') { const {c, k} = shapePic(i, quick), up = FIGURES[i.shape].flat ? false : true; o.setControlsVisibility({mt: up, mb: up}); o.setElement(c); o.set({width: c.width, height: c.height, scaleX: 1 / k, scaleY: 1 / k, left: i.x, top: i.y, angle: i.rot}); o.k3 = k; o.pad3 = c.width / k - i.w; }
+  else if (i.type === 'photo') { const {c, k, pad} = photoPic(i, quick); o.setElement(c); o.set({width: c.width, height: c.height, scaleX: (i.w + pad * 2) / c.width, scaleY: (i.h + pad * 2) / c.height, left: i.x, top: i.y, angle: i.rot}); o.k3 = 1 / o.scaleX; o.kv3 = 1 / o.scaleY; }
   else if (i.type === 'mark' || i.type === 'pic') { const c = i.type === 'pic' ? i.dots && dots(i, quick) || pics.get(i.pid)?.img || lostPic() : markIn(i.color); o.setElement(c); const cw = c.naturalWidth || c.width, ch = c.naturalHeight || c.height; o.set({width: cw, height: ch, scaleX: i.w / cw, scaleY: i.w / cw, left: i.x, top: i.y, angle: i.rot}); }
   else { const p = portrait(i, quick), z = i.s / p.px, [dx, dy] = turned((p.c.width / 2 - p.ox) * z, (p.c.height / 2 - p.oy) * z, i.rot); o.foot = [(p.ox - p.c.width / 2) / p.px, (p.oy - p.c.height / 2) / p.px]; o.setElement(p.c); o.set({width: p.c.width, height: p.c.height, scaleX: z, scaleY: z, left: i.x + dx, top: i.y + dy, angle: i.rot}); o.px = p.px; }
   o.setCoords(); cv.requestRenderAll(); return o;
@@ -48,6 +50,7 @@ function take(o) {      // the other way: what was dragged, sized or turned on t
   const i = itemOf(o.k); i.rot = Math.round((o.angle + 180) % 360 * 10) / 10 - 180; if (i.rot < -180) i.rot += 360;
   if (i.type === 'text') { i.size = Math.round(Math.max(12, o.fontSize * o.scaleX)); if (i.box) i.box *= o.scaleX; i.w = o.width * o.scaleX; i.x = o.left; i.y = o.top; }
   else if (i.type === 'shape') { const fx = o.scaleX * o.k3, fy = o.scaleY * o.k3; if (Math.abs(fx - fy) < 1e-4) i.thick = Math.min(300, Math.max(1, i.thick * fx)); i.w = Math.max(10, i.w * fx); i.h = Math.max(10, i.h * fy); i.x = o.left; i.y = o.top; }      // pulled by a corner the lines grow too, pulled by a side they don't
+  else if (i.type === 'photo') { i.w = Math.max(20, i.w * o.scaleX * o.k3); i.h = Math.max(20, i.h * o.scaleY * o.kv3); i.x = o.left; i.y = o.top; }
   else if (i.type === 'mark' || i.type === 'pic') { i.w = o.width * o.scaleX; i.x = o.left; i.y = o.top; }
   else { i.s = o.scaleX * o.px; const [dx, dy] = turned(o.foot[0] * i.s, o.foot[1] * i.s, i.rot); i.x = o.left + dx; i.y = o.top + dy; }
   return i;
@@ -63,12 +66,12 @@ function start3(d) { past3.length = 0; at = -1; book = asBook(d); cur = 0; doc =
 function after() { $('undo').disabled = at < 1; $('redo').disabled = at >= past3.length - 1; write(DRAFT, {doc: book, file}); drawLayers(); drawPanel(); drawName(); drawStrip(); if (playing3()) setLoop(); markPlay(); }
 
 // ---------- choosing and changing
-function choose(k) { if (k) stopLoop(); chosen = k; const o = k && objs.get(k); if (o) { if (cv.getActiveObject() !== o) cv.setActiveObject(o); } else cv.discardActiveObject(); cv.requestRenderAll(); drawLayers(); drawPanel(); if (o) tab('edit'); }
+function choose(k) { if (k) stopLoop(); if (sliding && sliding.k !== k) slide(null); chosen = k; const o = k && objs.get(k); if (o) { if (cv.getActiveObject() !== o) cv.setActiveObject(o); } else cv.discardActiveObject(); cv.requestRenderAll(); drawLayers(); drawPanel(); if (o) tab('edit'); }
 let due = null; function edit(i, patch, live) {      // live = still dragging a slider: draw at most once a frame, and leave the undo step for the end
   Object.assign(i, patch); if (!live) { due = null; show(i); commit(); return; } if (!due) requestAnimationFrame(() => { const [a, p] = due || []; due = null; if (a) show(a, true); }); due = [i]; }
 const readable = c => contrast(c, doc.paper) >= 1.7, bestInk = () => [doc.ink, CREAM, BLUE, BLACK].find(readable) || WHITE;
 function swapInk(a, b) { if (a === b) return; const f = c => c === a ? b : c === b ? a : c; doc.items.forEach(i => { i.color = f(i.color); if (i.back) i.back = f(i.back); }); doc.paper = f(doc.paper); doc.ink = f(doc.ink); }      // two colours change places everywhere, so whatever could be read before still can be
-const panels = () => doc.items.some(i => i.type === 'shape');
+const panels = () => doc.items.some(i => i.type === 'shape' || i.type === 'photo');
 function recolour(patch, live) { if (panels()) { const {paper, ink, ...rest} = patch; if (paper) swapInk(doc.paper, paper); if (ink && ink !== doc.paper) swapInk(doc.ink, ink); Object.assign(doc, rest); return; } if (patch.ink) doc.items.forEach(i => { if (i.color === doc.ink) i.color = patch.ink; }); Object.assign(doc, patch); if (patch.paper && !live) { const c = bestInk(); doc.items.forEach(i => { if (i.color !== doc.ink && (i.type === 'text' || i.type === 'mark') && !readable(i.color)) i.color = c; }); if (c !== doc.ink) { doc.items.forEach(i => { if (i.color === doc.ink) i.color = c; }); doc.ink = c; } } }      // words never disappear into new paper
 function paperEdit(patch, live) { recolour(patch, live);
   if (!live || !('grain' in patch)) doc.items.forEach(i => show(i, live)); cv.requestRenderAll(); if (!live) commit(); }
@@ -76,7 +79,7 @@ function put(i, here) { if (!here) Object.assign(i, moved(placeOf(i), book.size)
 function gone() { if (!chosen) return; const n = nameOf(itemOf(chosen)); doc.items = doc.items.filter(i => i.k !== chosen); chosen = null; cv.discardActiveObject(); drawAll(); commit(); toast(`Deleted ${n}. Undo brings it back.`); }
 function twin() { const i = itemOf(chosen); if (!i) return; const c = dup(i); delete c.role; for (const p of [c, ...Object.values(c.at || {})]) { p.x += 40; p.y += 40; } put(c, true); }
 function layer(d) { const n = doc.items.findIndex(i => i.k === chosen), m = n + d; if (n < 0 || m < 0 || m >= doc.items.length) return; [doc.items[n], doc.items[m]] = [doc.items[m], doc.items[n]]; stack(); cv.requestRenderAll(); commit(); }
-const nameOf = i => i.type === 'text' ? `“${i.text.replace(/\s+/g, ' ').trim().slice(0, 28) || 'Empty text'}”` : i.type === 'mark' ? 'Wordmark' : i.type === 'shape' ? FIGURES[i.shape].name + (i.text && i.shape === 'ring' ? `, “${i.text}”` : '') : i.type === 'pic' ? i.role && DISHES.find(d => d.id === doc.dish && d.photo === i.pid)?.name || 'Picture' : `${BOYS[i.who].name}, ${(clips.get(i.act)?.label || '').toLowerCase()}`;
+const nameOf = i => i.type === 'text' ? `“${i.text.replace(/\s+/g, ' ').trim().slice(0, 28) || 'Empty text'}”` : i.type === 'mark' ? 'Wordmark' : i.type === 'shape' ? FIGURES[i.shape].name + (i.text && i.shape === 'ring' ? `, “${i.text}”` : '') : i.type === 'photo' ? `Photo, ${(PHOTOS.find(p => p.id === i.pid)?.name || (i.pid === 'photo-crew-heads' ? 'heads in front' : 'your own')).toLowerCase()}` : i.type === 'pic' ? i.role && DISHES.find(d => d.id === doc.dish && d.photo === i.pid)?.name || 'Picture' : `${BOYS[i.who].name}, ${(clips.get(i.act)?.label || '').toLowerCase()}`;
 function fill() {      // the widest line reaches both margins
   const i = itemOf(chosen), o = objs.get(chosen), room = W - MARGIN * 2; o.set({width: 6000}); o.initDimensions(); let wide = 0; for (let n = 0; n < o._textLines.length; n++) wide = Math.max(wide, o.getLineWidth(n)); if (wide < 1) { show(i); return; } edit(i, {size: Math.floor(i.size * room / wide), w: room + 8, x: W / 2}); }
 
@@ -96,7 +99,9 @@ function openCanvas() {
     else if (cut) { const g = (W - H * 3 / 4) / 2; x.fillRect(0, 0, g, H); x.fillRect(W - g, 0, g, H); }
   });
   const pickUp = e => { const o = e.selected?.[0]; if (o && o.k !== chosen) choose(o.k); }; cv.on('selection:created', pickUp); cv.on('selection:updated', pickUp); cv.on('selection:cleared', () => { if (chosen) choose(null); });
-  cv.on('object:moving', e => snapTo(e.target)); cv.on('mouse:up', () => { if (guides.length) { guides = []; cv.requestRenderAll(); } });
+  cv.on('mouse:dblclick', e => { const i = e.target && itemOf(e.target.k); if (i?.type === 'photo' && sliding?.k !== i.k) slide(i.k); });
+  cv.on('mouse:down', e => { if (!sliding) return; const i = itemOf(sliding.k); if (!i || e.target?.k !== i.k || e.transform?.corner) { sliding.from = null; return; } const p = cv.getScenePoint(e.e); sliding.from = {x: p.x, y: p.y, fx: i.fx, fy: i.fy}; }); cv.on('mouse:move', e => { const f = sliding?.from; if (!f) return; const p = cv.getScenePoint(e.e); slideTo(itemOf(sliding.k), f, p.x - f.x, p.y - f.y); });
+  cv.on('object:moving', e => snapTo(e.target)); cv.on('mouse:up', () => { if (sliding?.from) { sliding.from = null; const i = itemOf(sliding.k); due = null; show(i); commit(); } if (guides.length) { guides = []; cv.requestRenderAll(); } });
   cv.on('object:modified', e => { const o = e.target; if (!o?.k || !itemOf(o.k)) return; const i = take(o); if (e.action !== 'drag' && e.action !== 'rotate' || i.type === 'boy') show(i); commit(); });
   cv.on('text:changed', e => { const o = e.target, i = itemOf(o.k); if (i.caps) { const u = o.text.toLocaleUpperCase(); if (u !== o.text && u.length === o.text.length) { o.text = u; o.hiddenTextarea.value = u; o.initDimensions(); o.dirty = true; cv.requestRenderAll(); } if (i.text.toLocaleUpperCase() !== o.text) i.text = o.text; } else i.text = o.text; const t = $('panel').querySelector('textarea'); if (t) t.value = i.text; });
   cv.on('text:editing:exited', e => { if (itemOf(e.target.k)) commit(); });

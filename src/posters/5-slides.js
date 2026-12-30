@@ -1,8 +1,8 @@
 // ---------- sizes. The item itself holds its place in the size on the screen; its places in the other sizes wait in `at`. A size nobody has touched follows the post
 const SIZES = {post: {name: 'Post', h: 1350}, square: {name: 'Square', h: 1080}, story: {name: 'Story', h: 1920}}, SAFE = [250, 1580], MOST = 20;      // SAFE: Instagram draws its own buttons over a story above and below this
-const PLACE = {shape: ['x', 'y', 'rot', 'w', 'h', 'thick'], text: ['x', 'y', 'rot', 'size', 'w', 'box'], boy: ['x', 'y', 'rot', 's'], mark: ['x', 'y', 'rot', 'w'], pic: ['x', 'y', 'rot', 'w']}, placeOf = i => Object.fromEntries(PLACE[i.type].filter(k => i[k] !== undefined).map(k => [k, i[k]]));
+const PLACE = {shape: ['x', 'y', 'rot', 'w', 'h', 'thick'], text: ['x', 'y', 'rot', 'size', 'w', 'box'], boy: ['x', 'y', 'rot', 's'], mark: ['x', 'y', 'rot', 'w'], pic: ['x', 'y', 'rot', 'w'], photo: ['x', 'y', 'rot', 'w', 'h', 'fx', 'fy', 'zoom', 'reach']}, FIXED = ['rot', 'fx', 'fy', 'zoom', 'reach'], placeOf = i => Object.fromEntries(PLACE[i.type].filter(k => i[k] !== undefined).map(k => [k, i[k]]));
 function moved(p, size, back) {      // a place in the post, carried over to another size. Back does the reverse
-  const k = size === 'square' ? .8 : 1, dy = size === 'story' ? 240 : 0; return Object.fromEntries(Object.entries(p).map(([n, v]) => [n, n === 'rot' ? v : n === 'x' ? W / 2 + (v - W / 2) * (back ? 1 / k : k) : n === 'y' ? back ? (v - dy) / k : v * k + dy : v * (back ? 1 / k : k)])); }
+  const k = size === 'square' ? .8 : 1, dy = size === 'story' ? 240 : 0; return Object.fromEntries(Object.entries(p).map(([n, v]) => [n, FIXED.includes(n) ? v : n === 'x' ? W / 2 + (v - W / 2) * (back ? 1 / k : k) : n === 'y' ? back ? (v - dy) / k : v * k + dy : v * (back ? 1 / k : k)])); }
 const close = (a, b) => Object.keys(a).every(k => Math.abs(a[k] - b[k]) < .01);
 function reseat(i, from, to) {
   if (from === to) return; const at = i.at || {}, p = placeOf(i); if (from === 'post') at.post = p; else { at.post ??= moved(p, from, true); if (close(p, moved(at.post, from))) delete at[from]; else at[from] = p; }

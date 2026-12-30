@@ -53,6 +53,8 @@ Clothes must use the Bagel Boy skeleton and a mesh name such as `bagelboy_jacket
 
 **Dishes.** “Choose a dish from the menu” fills in the name, outlet, price and photo, and refits the name in all three sizes. The menu is in `src/posters/1-menu.js`, copied from the November 2026 boards. Photos are in `assets/dishes/`, named after the dish's id; run `python3 build.py --dishes` after changing one. A dish without a photo lists its filling. Prices and photos changed in the page stay in that browser.
 
+**Photos.** **Photo** adds a picture in a frame: one of the crew, shop and food photos, or your own. Double-click it, then drag, to move it inside the frame; pull a side handle to crop. It can be black and white or two inks, fade to black behind words, and be cut to a circle, letters, torn paper or slices. **Cut-out** adds a picture with a clear background instead. The photos are in `assets/photos/` and listed in `src/posters/2-photos.js`; run `python3 build.py --photos` after changing one. The Photography templates are in `src/posters/5-photography.js`.
+
 It uses [Fabric.js](https://fabricjs.com) (MIT).
 
 ## Lines for Talk
