@@ -1,4 +1,4 @@
-"""Puts the pages together from src/. Run: python3 build.py   (add --assets after a model, room or voice file changes)
+"""Puts the pages together from src/. Run: python3 build.py   (add --assets after a model, room or voice file changes, --dishes after a dish photo changes)
 
 src/shared/  the characters: outfits, colours, poses, smoke, keys, talking. Every page gets the same copy.
 src/video/   the video studio only.
@@ -8,7 +8,7 @@ and browsers block separate code files then. Edit src/, never the script inside 
 import base64, glob, hashlib, json, os, re, subprocess, sys, tempfile
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
-STAMPED = ('studio.css', 'posters.css', 'outfits.js', 'lines.js')      # linked with a code of their contents, so a new page never uses an old saved copy
+STAMPED = ('assets/dishes-inline.js', 'studio.css', 'posters.css', 'outfits.js', 'lines.js')      # linked with a code of their contents, so a new page never uses an old saved copy
 SHARED = ['shared/' + os.path.basename(f) for f in sorted(glob.glob('src/shared/*.js'))]
 PAGES = {'index.html': ('src/video/page.html', [
     'shared/1-items.js',
@@ -51,6 +51,12 @@ def assets():
     print('packed', len(files), 'models,', len(rooms), 'rooms,', len(voices), 'voices')
 
 
+def dishes():
+    """The dish photos for the poster maker, for the same reason. The file name is the dish's id in src/posters/1-menu.js."""
+    photos = {'dish-' + os.path.basename(f)[:-5]: b64(f, 'image/webp') for f in sorted(glob.glob('assets/dishes/*.webp'))}
+    open('assets/dishes-inline.js', 'w').write('window.DISHES = ' + json.dumps(photos) + ';\n'); print('packed', len(photos), 'dish photos')
+
+
 def build(out, page, parts):
     code = ''.join(open('src/' + p).read() for p in parts)
     with tempfile.NamedTemporaryFile('w', suffix='.mjs', delete=False) as f:
@@ -67,5 +73,7 @@ def build(out, page, parts):
 
 if '--assets' in sys.argv:
     assets()
+if '--dishes' in sys.argv:
+    dishes()
 for out, (page, parts) in PAGES.items():
     build(out, page, parts)

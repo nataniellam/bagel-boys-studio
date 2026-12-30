@@ -51,6 +51,8 @@ Clothes must use the Bagel Boy skeleton and a mesh name such as `bagelboy_jacket
 
 **Moving posters.** Play shows the loop; Export, then Moving video, saves an MP4 without sound. The first frame is the poster as it stands. Everyone shares one loop as long as the longest action, at least 3 seconds. The code is in `src/posters/5-video.js`; the MP4 encoder in `src/shared/8-video.js` is used by both pages.
 
+**Dishes.** “Choose a dish from the menu” fills in the name, outlet, price and photo, and refits the name in all three sizes. The menu is in `src/posters/1-menu.js`, copied from the November 2026 boards. Photos are in `assets/dishes/`, named after the dish's id; run `python3 build.py --dishes` after changing one. A dish without a photo lists its filling. Prices and photos changed in the page stay in that browser.
+
 It uses [Fabric.js](https://fabricjs.com) (MIT).
 
 ## Lines for Talk
