@@ -24,7 +24,7 @@
 <main>
   <nav class="seg tabs" aria-label="Panels"><button data-tab="add" class="on">Add</button><button data-tab="edit">Edit</button></nav>
   <section class="panel left show" id="add" aria-label="Templates and things to add"><div class="scroll">
-    <h2>Templates</h2><div class="seg" id="kinds" role="group" aria-label="Kind of template"></div><div class="tiles two" id="templates"></div><div class="one2"><button class="btn" id="dishBtn">Choose a dish from the menu</button></div>
+    <div id="picks"><div class="pickhead"><h2>Templates</h2><select id="kinds" aria-label="Kind of template"></select></div><div class="tiles two" id="templates"></div></div><div class="one2"><button class="btn" id="dishBtn">Choose a dish from the menu</button></div>
     <h2>Add</h2><div class="adds"><button class="btn" id="addText">Text</button><button class="btn" id="addBoy">Bagel Boy</button><button class="btn" id="addShot">Photo</button><button class="btn" id="addPic">Cut-out</button><button class="btn" id="addMark">Wordmark</button><button class="btn" id="addShape">Shape</button></div><input type="file" id="picFile" accept="image/*" hidden><input type="file" id="fontFile" accept=".ttf,.otf,.woff,.woff2" hidden>
     <h2 id="onThis">On this poster</h2><p class="hint">Top of the list is in front.</p><ol id="layers"></ol>
   </div></section>
