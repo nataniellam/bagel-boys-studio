@@ -1,6 +1,6 @@
 // ---------- sizes. The item itself holds its place in the size on the screen; its places in the other sizes wait in `at`. A size nobody has touched follows the post
 const SIZES = {post: {name: 'Post', h: 1350}, square: {name: 'Square', h: 1080}, story: {name: 'Story', h: 1920}}, SAFE = [250, 1580], MOST = 20;      // SAFE: Instagram draws its own buttons over a story above and below this
-const PLACE = {text: ['x', 'y', 'rot', 'size', 'w'], boy: ['x', 'y', 'rot', 's'], mark: ['x', 'y', 'rot', 'w'], pic: ['x', 'y', 'rot', 'w']}, placeOf = i => Object.fromEntries(PLACE[i.type].map(k => [k, i[k]]));
+const PLACE = {shape: ['x', 'y', 'rot', 'w', 'h', 'thick'], text: ['x', 'y', 'rot', 'size', 'w', 'box'], boy: ['x', 'y', 'rot', 's'], mark: ['x', 'y', 'rot', 'w'], pic: ['x', 'y', 'rot', 'w']}, placeOf = i => Object.fromEntries(PLACE[i.type].filter(k => i[k] !== undefined).map(k => [k, i[k]]));
 function moved(p, size, back) {      // a place in the post, carried over to another size. Back does the reverse
   const k = size === 'square' ? .8 : 1, dy = size === 'story' ? 240 : 0; return Object.fromEntries(Object.entries(p).map(([n, v]) => [n, n === 'rot' ? v : n === 'x' ? W / 2 + (v - W / 2) * (back ? 1 / k : k) : n === 'y' ? back ? (v - dy) / k : v * k + dy : v * (back ? 1 / k : k)])); }
 const close = (a, b) => Object.keys(a).every(k => Math.abs(a[k] - b[k]) < .01);
@@ -15,8 +15,8 @@ function likePost() { doc.items.forEach(i => { if (i.at?.post) Object.assign(i, 
 
 // ---------- slides
 function goSlide(n) { if (n === cur || !book.slides[n]) return; objs.get(chosen)?.exitEditing?.(); chosen = null; cv.discardActiveObject(); cur = n; doc = book.slides[n]; drawAll(); after(); }
-function addSlide(d) { if (book.slides.length >= MOST) return; objs.get(chosen)?.exitEditing?.(); chosen = null; cv.discardActiveObject(); book.slides.splice(cur + 1, 0, d); cur++; doc = d; drawAll(); commit(); }
-const fromTemplate = t => { const d = tidy(t.make()); d.items.forEach(i => reseat(i, 'post', book.size)); return d; }, emptySlide = () => ({paper: doc.paper, ink: doc.ink, rough: doc.rough, grain: doc.grain, items: []});
+function addSlide(d) { const list = (Array.isArray(d) ? d : [d]).slice(0, MOST - book.slides.length); if (!list.length) return; objs.get(chosen)?.exitEditing?.(); chosen = null; cv.discardActiveObject(); book.slides.splice(cur + 1, 0, ...list); cur++; doc = list[0]; drawAll(); commit(); }
+const fromTemplate = t => { const d = tidy(t.make()); slidesOf(d).forEach(s => s.items.forEach(i => reseat(i, 'post', book.size))); return d.slides || d; }, emptySlide = () => ({paper: doc.paper, ink: doc.ink, rough: doc.rough, grain: doc.grain, items: []});
 function shiftSlide(d) { const n = cur + d; if (!book.slides[n]) return; [book.slides[cur], book.slides[n]] = [book.slides[n], book.slides[cur]]; cur = n; commit(); }
 function dropSlide() { if (book.slides.length < 2) return; const n = cur + 1; chosen = null; cv.discardActiveObject(); book.slides.splice(cur, 1); cur = Math.min(cur, book.slides.length - 1); doc = book.slides[cur]; drawAll(); commit(); toast(`Deleted slide ${n}. Undo brings it back.`); }
 function sameColours() { const here = doc, {paper, ink, rough, grain} = doc; for (const s of book.slides) if (s !== here) { doc = s; recolour({paper, ink, rough, grain}); } doc = here; commit(); toast('Every slide has these colours now.'); }
