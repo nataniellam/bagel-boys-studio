@@ -58,10 +58,10 @@ const plain = () => JSON.stringify(book);
 function commit() { const s = plain(); if (s === past3[at]?.s) return; past3.length = at + 1; past3.push({s, on: cur, size: book.size}); if (past3.length > 80) past3.shift(); at = past3.length - 1; after(); }
 function step(d) { if (!past3[at + d]) return; const o = chosen && objs.get(chosen); if (o?.isEditing) { o.exitEditing(); if (d < 0 && at < 1) return; } const made = past3[d < 0 ? at : at + d]; at += d; book = resize(JSON.parse(past3[at].s), made.size); past3[at].s = plain(); cur = Math.min(made.on, book.slides.length - 1); doc = book.slides[cur]; useSize(); drawAll(); after(); }      // go to where the change was made, so it is seen
 function start3(d) { past3.length = 0; at = -1; book = asBook(d); cur = 0; doc = book.slides[0]; useSize(); objs.forEach(o => cv.remove(o)); objs.clear(); chosen = null; cv.discardActiveObject(); drawAll(); commit(); }
-function after() { $('undo').disabled = at < 1; $('redo').disabled = at >= past3.length - 1; write(DRAFT, {doc: book, file}); drawLayers(); drawPanel(); drawName(); drawStrip(); }
+function after() { $('undo').disabled = at < 1; $('redo').disabled = at >= past3.length - 1; write(DRAFT, {doc: book, file}); drawLayers(); drawPanel(); drawName(); drawStrip(); if (playing3()) setLoop(); markPlay(); }
 
 // ---------- choosing and changing
-function choose(k) { chosen = k; const o = k && objs.get(k); if (o) { if (cv.getActiveObject() !== o) cv.setActiveObject(o); } else cv.discardActiveObject(); cv.requestRenderAll(); drawLayers(); drawPanel(); if (o) tab('edit'); }
+function choose(k) { if (k) stopLoop(); chosen = k; const o = k && objs.get(k); if (o) { if (cv.getActiveObject() !== o) cv.setActiveObject(o); } else cv.discardActiveObject(); cv.requestRenderAll(); drawLayers(); drawPanel(); if (o) tab('edit'); }
 let due = null; function edit(i, patch, live) {      // live = still dragging a slider: draw at most once a frame, and leave the undo step for the end
   Object.assign(i, patch); if (!live) { due = null; show(i); commit(); return; } if (!due) requestAnimationFrame(() => { const [a, p] = due || []; due = null; if (a) show(a, true); }); due = [i]; }
 const readable = c => contrast(c, doc.paper) >= 1.7, bestInk = () => [doc.ink, CREAM, BLUE, BLACK].find(readable) || WHITE;
@@ -84,8 +84,8 @@ function snapTo(o) {      // pulls to the middle and the margins while he drags
 function openCanvas() {
   fabric.config.configure({perfLimitSizeTotal: 12e6, maxCacheSideLimit: 8192}); cv = new fabric.Canvas('view', {selection: false, preserveObjectStacking: true, controlsAboveOverlay: true, renderOnAddRemove: false, uniformScaling: true, uniScaleKey: null, altActionKey: null, centeredKey: 'altKey', targetFindTolerance: 4});
   cv.selectionKey = null; const inPoster = (x, f) => { const v = cv.viewportTransform; x.save(); x.transform(...v); f(x); x.restore(); };
-  cv._renderBackground = x => inPoster(x, () => { x.fillStyle = doc?.paper || WHITE; x.fillRect(0, 0, W, H); });
-  cv._renderOverlay = x => inPoster(x, () => {
+  cv._renderBackground = x => bareNow || inPoster(x, () => { x.fillStyle = doc?.paper || WHITE; x.fillRect(0, 0, W, H); });
+  cv._renderOverlay = x => bareNow || inPoster(x, () => {
     if (doc?.grain) { x.fillStyle = x.createPattern(grainTile, 'repeat'); x.globalAlpha = doc.grain * .42; x.fillRect(0, 0, W, H); x.globalAlpha = 1; } if (exporting) return;
     x.fillStyle = '#d1ddd3'; x.beginPath(); x.rect(-9e3, -9e3, 18e3 + W, 18e3 + H); x.rect(0, 0, W, H); x.fill('evenodd'); const z = 1 / cv.getZoom(); x.lineWidth = 1.5 * z; x.strokeStyle = '#2f6bff'; for (const [k, v] of guides) { x.beginPath(); if (k === 'x') { x.moveTo(v, 0); x.lineTo(v, H); } else { x.moveTo(0, v); x.lineTo(W, v); } x.stroke(); }
     x.fillStyle = 'rgb(20 17 15/.45)'; if (book?.size === 'story') { if (safeOn) { x.fillRect(0, 0, W, SAFE[0]); x.fillRect(0, SAFE[1], W, H - SAFE[1]); x.fillStyle = WHITE; x.font = '500 34px Chillax, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('Instagram’s buttons go here', W / 2, SAFE[0] / 2); x.fillText('Instagram’s buttons go here', W / 2, (SAFE[1] + H) / 2); } }

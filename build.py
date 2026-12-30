@@ -22,6 +22,7 @@ PAGES = {'index.html': ('src/video/page.html', [
     'video/3-panels.js',
     'video/4-camera.js',
     'video/5-stage.js',
+    'shared/8-video.js',
     'video/6-save-video.js',
     'video/7-projects.js',
     'shared/6-load.js',

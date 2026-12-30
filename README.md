@@ -49,6 +49,8 @@ Clothes must use the Bagel Boy skeleton and a mesh name such as `bagelboy_jacket
 
 **Slides.** Up to 20, all in the same size. Export makes any mix of sizes and slides; more than one picture comes as a ZIP file.
 
+**Moving posters.** Play shows the loop; Export, then Moving video, saves an MP4 without sound. The first frame is the poster as it stands. Everyone shares one loop as long as the longest action, at least 3 seconds. The code is in `src/posters/5-video.js`; the MP4 encoder in `src/shared/8-video.js` is used by both pages.
+
 It uses [Fabric.js](https://fabricjs.com) (MIT).
 
 ## Lines for Talk
